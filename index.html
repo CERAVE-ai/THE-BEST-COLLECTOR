@@ -6,6 +6,7 @@
     <title>THE BEST COLLECTOR</title>
     <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/decimal.js@10.4.3/decimal.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Rajdhani:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
     <style>
         :root {
@@ -6045,7 +6046,38 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     let currentKey = 'tech';
     let inventory = [];
     const LEVEL_MAX = 1000;
-    let state = { balance:2000, spent:0, invValue:0, opened:0, best:0, spinning:false, over:false, items:[], commonCount:0, miticoCount:0, consecutiveMiticos:0, lastWasmitico:false, timeInGame:0, gotSuerteMax:false, coinWinStreak:0, coinLoseStreak:0, ruletaCharges:0, miticosForRuleta:0, superRuletaCharges:0, miticosForSuperRuleta:0, hyperRuletaCharges:0, superSpinsForHyper:0, auctionWins:0, universalCount:0, potionsBought:0, pityCount:0, silenceCharges:0, prestige:0, prestigeUpgrades:{merchant:0,museum:0,luck:0,xp:0}, ownedPets:[], equippedPet:null, sold:0, earned:0, crafted:0, craftFailSafe:0, maxBalance:2000, pokerPlayed:0, pokerWon:0, pokerProfit:0, pokerMaxWin:0, sessionStart:Date.now(), playTime:0, loan:null, xp:0, level:1, skillPoints:0, blackMarket:null, collectorSkillLevels:{}, collectorMissionProgress:null, collectorPotionEnds:{}, qolSettings:{musicVolume:100,effectsVolume:100,parasitesEnabled:true,screenShakeEnabled:true}, chestRarityStats:{} };
+    const TBC_MAX_GAME_BET = Math.floor(Number.MAX_SAFE_INTEGER / 100);
+    const TBCMoney = Decimal.clone({ precision:80, rounding:Decimal.ROUND_DOWN, toExpNeg:-7, toExpPos:21 });
+    function moneyValue(value) {
+        try {
+            const parsed = value instanceof TBCMoney ? value : new TBCMoney(value == null || value === '' ? 0 : value);
+            return parsed.isFinite() ? parsed : new TBCMoney(0);
+        } catch (error) {
+            return new TBCMoney(0);
+        }
+    }
+    function setBalance(value) { state.balance = moneyValue(value).max(0); }
+    function addBalance(value) { state.balance = moneyValue(state.balance).plus(moneyValue(value)); }
+    function subtractBalance(value) { state.balance = moneyValue(state.balance).minus(moneyValue(value)).max(0); }
+    function balanceAtLeast(value) { return moneyValue(state.balance).gte(moneyValue(value)); }
+    function balanceGreaterThan(value) { return moneyValue(state.balance).gt(moneyValue(value)); }
+    function balanceAtMost(value) { return moneyValue(state.balance).lte(moneyValue(value)); }
+    function balanceLessThan(value) { return moneyValue(state.balance).lt(moneyValue(value)); }
+    function balanceAsSafeNumber(value = state.balance) {
+        return moneyValue(value).clampedTo(0, Number.MAX_SAFE_INTEGER).toNumber();
+    }
+    function safeGameBetLimit() {
+        return Math.min(TBC_MAX_GAME_BET, balanceAsSafeNumber());
+    }
+    function formatMoney(value) {
+        const integer = moneyValue(value).toDecimalPlaces(0, TBCMoney.ROUND_FLOOR).toFixed(0);
+        try { return new Intl.NumberFormat(tbcNumberLocale()).format(BigInt(integer)); }
+        catch (error) {
+            const group = new Intl.NumberFormat(tbcNumberLocale()).formatToParts(12345).find(part => part.type === 'group')?.value || ',';
+            return integer.replace(/\B(?=(\d{3})+(?!\d))/g, group);
+        }
+    }
+    let state = { balance:new TBCMoney(2000), spent:0, invValue:0, opened:0, best:0, spinning:false, over:false, items:[], commonCount:0, miticoCount:0, consecutiveMiticos:0, lastWasmitico:false, timeInGame:0, gotSuerteMax:false, coinWinStreak:0, coinLoseStreak:0, ruletaCharges:0, miticosForRuleta:0, superRuletaCharges:0, miticosForSuperRuleta:0, hyperRuletaCharges:0, superSpinsForHyper:0, auctionWins:0, universalCount:0, potionsBought:0, pityCount:0, silenceCharges:0, prestige:0, prestigeUpgrades:{merchant:0,museum:0,luck:0,xp:0}, ownedPets:[], equippedPet:null, sold:0, earned:0, crafted:0, craftFailSafe:0, maxBalance:2000, pokerPlayed:0, pokerWon:0, pokerProfit:0, pokerMaxWin:0, sessionStart:Date.now(), playTime:0, loan:null, xp:0, level:1, skillPoints:0, blackMarket:null, collectorSkillLevels:{}, collectorMissionProgress:null, collectorPotionEnds:{}, qolSettings:{musicVolume:100,effectsVolume:100,parasitesEnabled:true,screenShakeEnabled:true}, chestRarityStats:{} };
     state.anunciosEspanaSpins = 0;
     state.dailyLogin = { streak:0, lastClaimDate:null, missedStreak:0, recoveryLocked:false, lastRewardAmount:0 };
     state.blackjackRound = { phase:'bet', deck:[], player:[], dealer:[], bet:0, doubled:false, outcome:'', message:'', payout:0 };
@@ -6227,7 +6259,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     function spin() {
         if (state.over || state.spinning) return;
         let cost = collectorCrateCost(boxes[currentKey].cost);
-        if (state.balance < cost) {
+        if (balanceLessThan(cost)) {
             playSound('click');
             document.getElementById('balance').parentElement.classList.add('shake');
             setTimeout(() => document.getElementById('balance').parentElement.classList.remove('shake'), 400);
@@ -6235,7 +6267,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         }
         state.spinning = true;
         spinBtn.disabled = true;
-        state.balance -= cost;
+        subtractBalance(cost);
         state.spent += cost;
         updateStats();
         setupReel();
@@ -7202,13 +7234,13 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         }
         const COST = 10000000;
         if (autoAbrirActive) return;
-        if (state.balance < COST) {
+        if (balanceLessThan(COST)) {
             playSound('click');
             document.getElementById('balance').parentElement.classList.add('shake');
             setTimeout(() => document.getElementById('balance').parentElement.classList.remove('shake'), 400);
             return;
         }
-        state.balance -= COST;
+        subtractBalance(COST);
         state.spent += COST;
         updateStats();
         autoAbrirActive = true;
@@ -7492,7 +7524,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             const _soldItem = inventory[origIdx];
             const _fromChest = !!(_soldItem && _soldItem.source === 'chest');
             const _saleAmt = Math.floor(salePrice * (_fromChest ? prestigeMult() : 1));
-            state.balance += _saleAmt;
+            addBalance(_saleAmt);
             state.earned = (state.earned||0) + _saleAmt;
             state.sold = (state.sold||0) + 1;
             recordCollectorMissionAction('sell', 1);
@@ -7517,7 +7549,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         const sellValue = itemsToSell.reduce((sum, item) => sum + (Number(item.price) || 0), 0);
         itemsToSell.forEach(item => { if (item._id) cleanMuseumSlot(item._id); });
         const _sellAmt = Math.floor(itemsToSell.reduce((sum, item) => sum + (Number(item.price)||0) * (item.source === 'chest' ? prestigeMult() : 1), 0));
-        state.balance += _sellAmt;
+        addBalance(_sellAmt);
         state.earned = (state.earned||0) + _sellAmt;
         state.sold = (state.sold||0) + itemsToSell.length;
         recordCollectorMissionAction('sell', itemsToSell.length);
@@ -7610,7 +7642,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
 
     function updateStats() {
         const bal = document.getElementById('balance');
-        bal.textContent = Math.floor(state.balance).toLocaleString(tbcNumberLocale());
+        bal.textContent = formatMoney(state.balance);
         bal.classList.remove('bump');
         void bal.offsetWidth;
         bal.classList.add('bump');
@@ -7618,8 +7650,8 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         document.getElementById('statValue').textContent = Math.round(state.invValue).toLocaleString(tbcNumberLocale());
         document.getElementById('statSpent').textContent = Math.round(state.spent).toLocaleString(tbcNumberLocale());
         document.getElementById('statBest').textContent = state.best > 0 ? Math.round(state.best).toLocaleString(tbcNumberLocale()) : '-';
-        document.getElementById('progressFill').style.width = `${Math.min((state.balance / WIN_GOAL) * 100, 100)}%`;
-        if (state.balance > (state.maxBalance||0)) state.maxBalance = state.balance;
+        document.getElementById('progressFill').style.width = `${Math.min(moneyValue(state.balance).div(WIN_GOAL).times(100).toNumber(), 100)}%`;
+        if (balanceGreaterThan(state.maxBalance||0)) state.maxBalance = moneyValue(state.balance);
         if (typeof updateIdiotaRuletaBtn === 'function') updateIdiotaRuletaBtn();
         if (typeof updateAnunciosEspanaRuletaBtn === 'function') updateAnunciosEspanaRuletaBtn();
         if (typeof updateCeraveRuletaBtn === 'function') updateCeraveRuletaBtn();
@@ -7746,7 +7778,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
 
     function checkEnd() {
         if (state.over) return;
-        if (state.balance >= WIN_GOAL) {
+        if (balanceAtLeast(WIN_GOAL)) {
             // ✅ FIX: clearSave PRIMERO para que el autosave de 15s no pueda re-guardar el estado
             clearSave();
             state.over = true;
@@ -7757,10 +7789,10 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             updateRecordDisplay();
             checkAchievements();
             triggerWinAnimation();
-        } else if ((state.balance + inventory.reduce((total, item) => {
+        } else if (moneyValue(state.balance).plus(inventory.reduce((total, item) => {
             const itemValue = Number(item && item.price);
             return total + (Number.isFinite(itemValue) && itemValue > 0 ? itemValue : 0);
-        }, 0)) < 80 && !state.spinning) {
+        }, 0)).lt(80) && !state.spinning) {
             // ✅ FIX: clearSave PRIMERO para que el autosave de 15s no pueda re-guardar el estado
             clearSave();
             state.over = true;
@@ -7820,13 +7852,13 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         setTimeout(() => {
             playLoseSound();
             const balEl = document.getElementById('balance');
-            let current = state.balance;
-            const step = Math.max(1, Math.floor(current / 40));
+            let current = moneyValue(state.balance);
+            const step = current.div(40).floor().max(1);
             const countDown = setInterval(() => {
-                current = Math.max(0, current - step);
-                balEl.textContent = Math.floor(current).toLocaleString(tbcNumberLocale());
+                current = current.minus(step).max(0);
+                balEl.textContent = formatMoney(current);
                 balEl.style.color = '#f43f5e';
-                if (current <= 0) {
+                if (current.lte(0)) {
                     clearInterval(countDown);
                     balEl.textContent = '0';
                 }
@@ -8100,9 +8132,9 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         spinBtn.textContent = 'ABRIR COFRE';
         if (clicked) {
             // El jugador cayó en la trampa
-            const loss = Math.min(GHOST_PENALTY, Math.floor(state.balance));
+            const loss = Math.min(GHOST_PENALTY, balanceAsSafeNumber());
             if (loss > 0) {
-                state.balance -= loss;
+                subtractBalance(loss);
                 updateStats();
                 saveGame();
             }
@@ -8188,7 +8220,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             desc: 'Llega a 2.000.000$ de fortuna',
             icon: '💰',
             done: false,
-            check: () => state.balance >= 2000000
+            check: () => balanceAtLeast(2000000)
         },
         {
             id: 'suceso',
@@ -8220,7 +8252,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             desc: 'Llega a 3.750.000$ de fortuna',
             icon: '🤑',
             done: false,
-            check: () => state.balance >= 3750000
+            check: () => balanceAtLeast(3750000)
         },
         {
             id: 'esto_es_enserio',
@@ -8345,6 +8377,57 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     const RECORD_KEY = 'tbc_record_v3';
     const DAILY_LOGIN_STORAGE_KEY = 'tbc_daily_login_v1';
     const MUSEUM_OFFLINE_STORAGE_KEY = 'tbc_museum_offline_v1';
+    const EXPEDITIONS_SAVE_KEY = 'tbc_expeditions_v1';
+    const EXPEDITION_DESTINATION_IDS = new Set(['science','space','games','pop','transcendence']);
+
+    function normalizeExpeditionSave(value) {
+        if (!isPlainObject(value) || !Array.isArray(value.active)) return null;
+        const active = value.active.slice(0, 5).flatMap(expedition => {
+            if (!isPlainObject(expedition) ||
+                typeof expedition.id !== 'string' ||
+                !EXPEDITION_DESTINATION_IDS.has(expedition.destination)) return [];
+            const startedAt = Number(expedition.startedAt);
+            const endsAt = Number(expedition.endsAt);
+            if (!Number.isSafeInteger(startedAt) || !Number.isSafeInteger(endsAt) || endsAt < startedAt) return [];
+            return [{
+                id: expedition.id.slice(0, 64),
+                destination: expedition.destination,
+                startedAt,
+                endsAt
+            }];
+        });
+        return {
+            active,
+            completed: Math.max(0, Math.floor(Number(value.completed) || 0))
+        };
+    }
+
+    function persistExpeditionSnapshot(value = state.expeditions) {
+        const snapshot = normalizeExpeditionSave(value);
+        if (!snapshot) return;
+        try {
+            localStorage.setItem(EXPEDITIONS_SAVE_KEY, JSON.stringify({
+                ...snapshot,
+                savedAt: Date.now()
+            }));
+        } catch (error) {}
+    }
+
+    function restoreExpeditionSnapshot(mainSaveAt = 0) {
+        try {
+            const raw = localStorage.getItem(EXPEDITIONS_SAVE_KEY);
+            if (!raw) return false;
+            const snapshot = JSON.parse(raw);
+            const snapshotSavedAt = Number(snapshot?.savedAt);
+            if (!Number.isFinite(snapshotSavedAt) || snapshotSavedAt < (Number(mainSaveAt) || 0)) return false;
+            const normalized = normalizeExpeditionSave(snapshot);
+            if (!normalized) return false;
+            state.expeditions = normalized;
+            return true;
+        } catch (error) {
+            return false;
+        }
+    }
 
     function getRecord() {
         try {
@@ -8370,7 +8453,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         syncVitrinaFromInventory();
         const saveData = {
             state: {
-                balance: state.balance,
+                balance: moneyValue(state.balance).toString(),
                 spent: state.spent,
                 invValue: state.invValue,
                 opened: state.opened,
@@ -8402,7 +8485,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
                 earned: state.earned,
                 crafted: state.crafted,
                 craftFailSafe: state.craftFailSafe||0,
-                maxBalance: state.maxBalance,
+                maxBalance: moneyValue(state.maxBalance||0).toString(),
                 pokerPlayed: state.pokerPlayed,
                 pokerWon: state.pokerWon,
                 pokerProfit: state.pokerProfit,
@@ -8437,6 +8520,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         try {
             localStorage.setItem(SAVE_KEY, JSON.stringify(saveData));
         } catch(e) {}
+        persistExpeditionSnapshot();
         persistDailyLoginState();
     }
 
@@ -8457,6 +8541,9 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             const safeData = sanitizeImportedSave(data);
             // Restaurar state
             Object.assign(state, safeData.state);
+            restoreExpeditionSnapshot(safeData.savedAt);
+            setBalance(safeData.state.balance == null ? state.balance : safeData.state.balance);
+            state.maxBalance = moneyValue(safeData.state.maxBalance == null ? state.balance : safeData.state.maxBalance);
             if (Object.prototype.hasOwnProperty.call(safeData.state, 'dailyLogin')) {
                 normalizeDailyLoginState();
                 persistDailyLoginState();
@@ -8545,7 +8632,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     }
 
     function getDailyLoginRecoveryCost() {
-        return Math.ceil(Math.max(0, Number(state.balance) || 0) * 0.25);
+        return moneyValue(state.balance).times(0.25).ceil();
     }
 
     function updateDailyLoginUI() {
@@ -8589,7 +8676,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             recoverBtn.disabled = daily.recoveryLocked;
             recoverBtn.textContent = daily.recoveryLocked
                 ? '⛔ RECUPERACIÓN BLOQUEADA'
-                : `🛟 RECUPERAR · −${recoveryCost.toLocaleString(tbcNumberLocale())} $ · +${recoveredReward.toLocaleString(tbcNumberLocale())} $`;
+                : `🛟 RECUPERAR · −${formatMoney(recoveryCost)} $ · +${recoveredReward.toLocaleString(tbcNumberLocale())} $`;
         } else {
             const intro = daily.lastClaimDate
                 ? `La racha seguirá desde el día ${normalNextStreak}.`
@@ -8666,11 +8753,11 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         let recoveryCost = 0;
         if (useRecovery) {
             recoveryCost = getDailyLoginRecoveryCost();
-            if (state.balance < recoveryCost) {
+            if (balanceLessThan(recoveryCost)) {
                 alert('No tienes suficientes monedas para recuperar la racha.');
                 return;
             }
-            state.balance -= recoveryCost;
+            subtractBalance(recoveryCost);
         }
 
         const previousStreak = useRecovery
@@ -8678,7 +8765,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             : (dayGap === 1 && daily.missedStreak === 0 ? daily.streak : 0);
         const newStreak = previousStreak + 1;
         const reward = getDailyLoginRewardAmount(newStreak);
-        state.balance += reward;
+        addBalance(reward);
 
         daily.streak = newStreak;
         daily.lastClaimDate = today;
@@ -8892,6 +8979,19 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         for (const [key, value] of Object.entries(data.state)) {
             if (!allowedStateKeys.has(key)) continue;
             if (numericStateKeys.has(key)) {
+                if (key === 'balance' || key === 'maxBalance') {
+                    if ((typeof value !== 'number' && typeof value !== 'string') || String(value).length > 400) {
+                        throw new Error(`Valor inválido: ${key}`);
+                    }
+                    let parsedMoney;
+                    try { parsedMoney = new TBCMoney(value); }
+                    catch (error) { throw new Error(`Valor inválido: ${key}`); }
+                    if (!parsedMoney.isFinite() || parsedMoney.isNegative() || parsedMoney.gt('1e300')) {
+                        throw new Error(`Valor inválido: ${key}`);
+                    }
+                    safeState[key] = parsedMoney.toString();
+                    continue;
+                }
                 if (typeof value !== 'number' || !Number.isFinite(value) ||
                     Math.abs(value) > 1e100) {
                     throw new Error(`Valor inválido: ${key}`);
@@ -9006,6 +9106,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             const data = JSON.parse(jsonStr);
             const safeSave = sanitizeImportedSave(data);
             localStorage.setItem(SAVE_KEY, JSON.stringify(safeSave));
+            persistExpeditionSnapshot(normalizeExpeditionSave(safeSave.state.expeditions) || { active:[], completed:0 });
             if (Object.prototype.hasOwnProperty.call(safeSave.state, 'dailyLogin')) {
                 persistDailyLoginState(safeSave.state.dailyLogin);
             }
@@ -9021,6 +9122,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
 
     function clearSave() {
         try { localStorage.removeItem(SAVE_KEY); } catch(e) {}
+        try { localStorage.removeItem(EXPEDITIONS_SAVE_KEY); } catch(e) {}
     }
 
     // Idioma elegido antes de empezar. Español conserva el texto original.
@@ -10623,13 +10725,13 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
 
         const price = POTION_PRICES[type];
         if (!Number.isFinite(price)) return;
-        if (state.balance < price) {
+        if (balanceLessThan(price)) {
             playSound('click');
             document.getElementById('balance').parentElement.classList.add('shake');
             setTimeout(() => document.getElementById('balance').parentElement.classList.remove('shake'), 400);
             return;
         }
-        state.balance -= price;
+        subtractBalance(price);
         state.potionsBought++;
         recordCollectorMissionAction('potion-purchase');
         updateStats();
@@ -10895,10 +10997,10 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     function openCoinModal() {
         if (!requirePlayerLevel(100, 'Cara o Cruz')) return;
         if (state.over || state.spinning || coinCooldown > 0) return;
-        const win50 = Math.floor(state.balance * 0.9);
-        const lose75 = Math.floor(state.balance * 0.85);
-        document.getElementById('coinWinAmt').textContent = win50.toLocaleString(tbcNumberLocale()) + ' $';
-        document.getElementById('coinLoseAmt').textContent = lose75.toLocaleString(tbcNumberLocale()) + ' $';
+        const win50 = moneyValue(state.balance).times(0.9).floor();
+        const lose75 = moneyValue(state.balance).times(0.85).floor();
+        document.getElementById('coinWinAmt').textContent = formatMoney(win50) + ' $';
+        document.getElementById('coinLoseAmt').textContent = formatMoney(lose75) + ' $';
         document.getElementById('coinResult').textContent = '';
         document.getElementById('coinResult').className = '';
         document.getElementById('bancaMsg').textContent = '';
@@ -10924,7 +11026,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
 
     function flipCoin(playerChoice) {
         if (!requirePlayerLevel(100, 'Cara o Cruz')) return;
-        if (state.balance <= 0) return;
+        if (balanceAtMost(0)) return;
         document.getElementById('btnHeads').disabled = true;
         document.getElementById('btnTails').disabled = true;
         document.getElementById('coinResult').textContent = '';
@@ -10944,9 +11046,9 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         setTimeout(() => {
             const resultEl = document.getElementById('coinResult');
             if (won) {
-                const gain = Math.floor(state.balance * 0.9);
-                state.balance += gain;
-                resultEl.textContent = `+${gain.toLocaleString(tbcNumberLocale())} $ ✨`;
+                const gain = moneyValue(state.balance).times(0.9).floor();
+                addBalance(gain);
+                resultEl.textContent = `+${formatMoney(gain)} $ ✨`;
                 resultEl.className = 'win';
                 playSound('win');
 
@@ -11005,9 +11107,9 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
                 addXP(20);
                 state.coinLoseStreak = 0;
             } else {
-                const loss = Math.floor(state.balance * 0.85);
-                state.balance -= loss;
-                resultEl.textContent = `-${loss.toLocaleString(tbcNumberLocale())} $ 💸`;
+                const loss = moneyValue(state.balance).times(0.85).floor();
+                subtractBalance(loss);
+                resultEl.textContent = `-${formatMoney(loss)} $ 💸`;
                 resultEl.className = 'lose';
                 playSound('click');
                 createParticles(window.innerWidth/2, window.innerHeight/2, '#f43f5e', 20);
@@ -11564,13 +11666,13 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
 
     function spinIdiotaRuleta() {
         if (state.over || idiotaRuletaSpinning) return;
-        if (state.balance < IDIOTA_SPIN_COST) {
+        if (balanceLessThan(IDIOTA_SPIN_COST)) {
             playSound('click');
             document.getElementById('idiotaRuletaSpinBtn').classList.add('shake');
             setTimeout(() => document.getElementById('idiotaRuletaSpinBtn').classList.remove('shake'), 400);
             return;
         }
-        state.balance -= IDIOTA_SPIN_COST;
+        subtractBalance(IDIOTA_SPIN_COST);
         state.spent += IDIOTA_SPIN_COST;
         updateStats();
         saveGame();
@@ -11656,7 +11758,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     function updateIdiotaRuletaBtn() {
         const btn = document.getElementById('idiotaRuletaSpinBtn');
         if (!btn) return;
-        if (state.balance >= IDIOTA_SPIN_COST) {
+        if (balanceAtLeast(IDIOTA_SPIN_COST)) {
             btn.disabled = false;
             btn.textContent = '🤡 GIRAR RULETA DE IDIOTAS (2.500.000.000 $)';
             btn.style.opacity = '1';
@@ -11718,14 +11820,14 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     function spinAnunciosEspanaRuleta() {
         if (state.over || state.spinning || anunciosEspanaRuletaSpinning) return;
         const btn = document.getElementById('anunciosEspanaRuletaSpinBtn');
-        if (state.balance < ANUNCIOS_ESPANA_SPIN_COST) {
+        if (balanceLessThan(ANUNCIOS_ESPANA_SPIN_COST)) {
             playSound('click');
             btn.classList.add('shake');
             setTimeout(() => btn.classList.remove('shake'), 400);
             return;
         }
 
-        state.balance -= ANUNCIOS_ESPANA_SPIN_COST;
+        subtractBalance(ANUNCIOS_ESPANA_SPIN_COST);
         state.spent += ANUNCIOS_ESPANA_SPIN_COST;
         recordCollectorMissionAction('special-roulette-spin');
         updateStats();
@@ -11815,7 +11917,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     function updateAnunciosEspanaRuletaBtn() {
         const btn = document.getElementById('anunciosEspanaRuletaSpinBtn');
         if (!btn) return;
-        const affordable = state.balance >= ANUNCIOS_ESPANA_SPIN_COST;
+        const affordable = balanceAtLeast(ANUNCIOS_ESPANA_SPIN_COST);
         btn.disabled = !affordable || state.over || anunciosEspanaRuletaSpinning;
         btn.textContent = affordable
             ? '🇪🇸 GIRAR ANUNCIOS ESPAÑA (70.000.000.000 $)'
@@ -11905,7 +12007,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             `Anuncios España: ${Math.min(requirements.anunciosSpins, CERAVE_REQUIRED_AD_SPINS)}/${CERAVE_REQUIRED_AD_SPINS} tiradas · ` +
             petLabel;
         status.style.color = requirements.unlocked ? '#a5f3fc' : '#cbd5e1';
-        const affordable = state.balance >= CERAVE_SPIN_COST;
+        const affordable = balanceAtLeast(CERAVE_SPIN_COST);
         button.disabled = state.over || state.spinning || ceraveRuletaSpinning ||
             !requirements.unlocked || !affordable;
         button.textContent = !requirements.unlocked
@@ -11920,12 +12022,12 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     function spinCeraveRuleta() {
         if (state.over || state.spinning || ceraveRuletaSpinning) return;
         const requirements = getCeraveRuletaRequirements();
-        if (!requirements.unlocked || state.balance < CERAVE_SPIN_COST) {
+        if (!requirements.unlocked || balanceLessThan(CERAVE_SPIN_COST)) {
             updateCeraveRuletaBtn();
             return;
         }
 
-        state.balance -= CERAVE_SPIN_COST;
+        subtractBalance(CERAVE_SPIN_COST);
         state.spent += CERAVE_SPIN_COST;
         recordCollectorMissionAction('special-roulette-spin');
         updateStats();
@@ -12035,24 +12137,24 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     function setSlotBet(amount) {
         const input = document.getElementById('slotBetInput');
         if (amount === 'max') {
-            input.value = Math.max(1, state.balance);
+            input.value = Math.max(1, safeGameBetLimit());
         } else {
-            input.value = Math.min(amount, Math.max(1, state.balance));
+            input.value = Math.min(amount, Math.max(1, safeGameBetLimit()));
         }
     }
 
     function spinSlot() {
         if (slotSpinning || state.over) return;
         const bet = parseInt(document.getElementById('slotBetInput').value) || 0;
-        if (bet <= 0) { flashSlotMsg('⚠️ Apuesta inválida', 'slot-result-lose'); return; }
-        if (bet > state.balance) { flashSlotMsg('⚠️ Saldo insuficiente', 'slot-result-lose'); return; }
+        if (!Number.isSafeInteger(bet) || bet <= 0 || bet > TBC_MAX_GAME_BET) { flashSlotMsg('⚠️ Apuesta inválida', 'slot-result-lose'); return; }
+        if (!balanceAtLeast(bet)) { flashSlotMsg('⚠️ Saldo insuficiente', 'slot-result-lose'); return; }
 
         slotSpinning = true;
         document.getElementById('slotSpinBtn').disabled = true;
         document.getElementById('slotResult').textContent = '';
         document.getElementById('slotResult').className = 'slot-result';
 
-        state.balance -= bet;
+        subtractBalance(bet);
         updateStats();
 
         const results = [pickSlotSymbol(), pickSlotSymbol(), pickSlotSymbol()];
@@ -12110,7 +12212,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             cls = 'slot-result-lose';
         }
 
-        state.balance += winAmount;
+        addBalance(winAmount);
         updateStats();
         saveGame();
         playSound(winAmount > bet ? 'win' : 'click');
@@ -12317,7 +12419,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             bidBtn.textContent = '🏷️ PUJAR';
         } else if (state.over) {
             bidBtn.disabled = true;
-        } else if (state.balance < nextBidAmount) {
+        } else if (balanceLessThan(nextBidAmount)) {
             bidBtn.disabled = true;
             bidBtn.textContent = `💸 FONDOS INSUFICIENTES`;
         } else {
@@ -12332,7 +12434,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         const tacticEspio   = document.getElementById('tacticEspio');
         tacticFarol.disabled   = ended || !playerIn || !battle.battleStarted;
         tacticSilence.disabled = ended || (state.silenceCharges || 0) <= 0 || !battle.battleStarted;
-        tacticEspio.disabled   = ended || battle.spyUsed || state.balance < 2000 || !battle.battleStarted;
+        tacticEspio.disabled   = ended || battle.spyUsed || balanceLessThan(2000) || !battle.battleStarted;
 
         // Silence badge
         document.getElementById('silenceChargesBadge').textContent = state.silenceCharges || 0;
@@ -12404,11 +12506,11 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     function playerBid() {
         if (!battle || battle.ended || state.over) return;
         const nextBid = battle.currentHighBid + battle.increment;
-        if (state.balance < nextBid) return;
+        if (balanceLessThan(nextBid)) return;
 
-        state.balance -= nextBid;
+        subtractBalance(nextBid);
         // Refund previous player bid
-        if (battle.playerBid > 0) state.balance += battle.playerBid;
+        if (battle.playerBid > 0) addBalance(battle.playerBid);
 
         battle.playerBid = nextBid;
         battle.currentHighBid = nextBid;
@@ -12426,11 +12528,11 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         const boost = Math.round(battle.realValue * (0.30 + Math.random() * 0.10) / 50) * 50;
         const newBid = battle.playerBid + boost;
         // Deduct extra cost from balance
-        if (state.balance < boost) {
+        if (balanceLessThan(boost)) {
             addBattleLog('💸 Sin saldo para el farol', 'lose');
             return;
         }
-        state.balance -= boost;
+        subtractBalance(boost);
         battle.farolUsed = true;
         battle.playerBid = newBid;
         battle.currentHighBid = newBid;
@@ -12478,8 +12580,8 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     }
 
     function useEspionaje() {
-        if (!battle || battle.ended || battle.spyUsed || state.balance < 2000) return;
-        state.balance -= 2000;
+        if (!battle || battle.ended || battle.spyUsed || balanceLessThan(2000)) return;
+        subtractBalance(2000);
         state.spent += 2000;
         battle.spyUsed = true;
 
@@ -12507,7 +12609,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     function surrenderBattle() {
         if (!battle || battle.ended || !battle.playerIn) return;
         // Refund player bid (they forfeit the battle, not their money)
-        state.balance += battle.playerBid;
+        addBalance(battle.playerBid);
         battle.playerBid = 0;
         battle.playerIn = false;
         battle.ended = true;
@@ -12579,7 +12681,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         } else {
             // Player lost or wasn't in — refund player bid if any
             if (playerIn && playerBid > 0) {
-                state.balance += playerBid;
+                addBalance(playerBid);
             }
             const winner = battle.bots.find(b => !b.retired && b.currentBid === highestBotBid);
             const wp = winner ? BATTLE_BOTS[winner.id] : null;
@@ -12649,8 +12751,8 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         return 1 + (Math.max(0, Math.min(10, upgrades.museum || 0)) * 0.10);
     }
     function prestigeGain() {
-        if (!Number.isFinite(state.balance) || state.balance < PRESTIGE_THRESHOLD) return 0;
-        return Math.max(1, Math.min(10, Math.floor(state.balance / PRESTIGE_THRESHOLD)));
+        if (balanceLessThan(PRESTIGE_THRESHOLD)) return 0;
+        return Math.max(1, Math.min(10, moneyValue(state.balance).div(PRESTIGE_THRESHOLD).floor().toNumber()));
     }
     function openPrestigio() {
         if (state.over) return;
@@ -12673,7 +12775,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         const gain = prestigeGain();
         document.getElementById('prestigioModalLvl').textContent = Math.max(0, Math.floor(state.prestige || 0));
         document.getElementById('prestigioGain').textContent = '+' + gain;
-        document.getElementById('prestigioRequirement').textContent = `Fortuna actual: ${Math.floor(state.balance || 0).toLocaleString(tbcNumberLocale())} monedas · requisito: ${PRESTIGE_THRESHOLD.toLocaleString(tbcNumberLocale())} monedas.`;
+        document.getElementById('prestigioRequirement').textContent = `Fortuna actual: ${formatMoney(state.balance || 0)} monedas · requisito: ${PRESTIGE_THRESHOLD.toLocaleString(tbcNumberLocale())} monedas.`;
         const u = state.prestigeUpgrades || (state.prestigeUpgrades = {merchant:0,museum:0,luck:0,xp:0});
         ['merchant','museum','luck','xp'].forEach(k => { u[k] = Math.max(0, Math.min(10, Math.floor(Number(u[k]) || 0))); });
         document.getElementById('prestigeMerchantLevel').textContent = `${u.merchant}/10`;
@@ -12707,7 +12809,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         const prestige = Math.max(0, Math.floor(state.prestige || 0)) + gain;
         const prestigeUpgrades = {merchant:0,museum:0,luck:0,xp:0,...(state.prestigeUpgrades||{})};
         // Vitrina vive en una clave independiente de localStorage y permanece intacta.
-        state = { balance:2000, spent:0, invValue:0, opened:0, best:0, spinning:false, over:false, items:[], commonCount:0, miticoCount:0, consecutiveMiticos:0, lastWasmitico:false, timeInGame:0, gotSuerteMax:false, coinWinStreak:0, coinLoseStreak:0, ruletaCharges:0, miticosForRuleta:0, superRuletaCharges:0, miticosForSuperRuleta:0, hyperRuletaCharges:0, superSpinsForHyper:0, auctionWins:0, universalCount:0, potionsBought:0, pityCount:0, silenceCharges:0, prestige, prestigeUpgrades, ownedPets:pets, equippedPet, sold:0, earned:0, crafted:0, craftFailSafe:0, maxBalance:2000, pokerPlayed:0, pokerWon:0, pokerProfit:0, pokerMaxWin:0, sessionStart:Date.now(), playTime:0, loan:null, xp:0, level:1, skillPoints:0, blackMarket:null, collectorSkillLevels:{}, collectorMissionProgress:null, collectorPotionEnds:{}, qolSettings:{musicVolume:100,effectsVolume:100,parasitesEnabled:true,screenShakeEnabled:true}, chestRarityStats:{}, vitrinaBuffEnds:{}, anunciosEspanaSpins:0 };
+        state = { balance:new TBCMoney(2000), spent:0, invValue:0, opened:0, best:0, spinning:false, over:false, items:[], commonCount:0, miticoCount:0, consecutiveMiticos:0, lastWasmitico:false, timeInGame:0, gotSuerteMax:false, coinWinStreak:0, coinLoseStreak:0, ruletaCharges:0, miticosForRuleta:0, superRuletaCharges:0, miticosForSuperRuleta:0, hyperRuletaCharges:0, superSpinsForHyper:0, auctionWins:0, universalCount:0, potionsBought:0, pityCount:0, silenceCharges:0, prestige, prestigeUpgrades, ownedPets:pets, equippedPet, sold:0, earned:0, crafted:0, craftFailSafe:0, maxBalance:new TBCMoney(2000), pokerPlayed:0, pokerWon:0, pokerProfit:0, pokerMaxWin:0, sessionStart:Date.now(), playTime:0, loan:null, xp:0, level:1, skillPoints:0, blackMarket:null, collectorSkillLevels:{}, collectorMissionProgress:null, collectorPotionEnds:{}, qolSettings:{musicVolume:100,effectsVolume:100,parasitesEnabled:true,screenShakeEnabled:true}, chestRarityStats:{}, vitrinaBuffEnds:{}, anunciosEspanaSpins:0 };
         inventory = [];
         saveGame();
         location.reload();
@@ -12993,7 +13095,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         } else state.craftFailSafe = Math.min(3, (Number(state.craftFailSafe) || 0) + 1);
 
         // Check balance
-        if (!fail && state.balance < cost) {
+        if (!fail && balanceLessThan(cost)) {
             const btn = document.getElementById('craftFuseBtn');
             btn.style.boxShadow = '0 0 24px rgba(239,68,68,0.7)';
             setTimeout(() => { btn.style.boxShadow = ''; }, 700);
@@ -13003,7 +13105,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         if (!fail) state.craftFailSafe = 0;
 
         // Deduct cost
-        if (!fail) { state.balance -= cost; state.spent += cost; }
+        if (!fail) { subtractBalance(cost); state.spent += cost; }
 
         // Remove crafted items (high index first to avoid shift)
         [...craftSlots].sort((a, b) => b - a).forEach(idx => {
@@ -13173,7 +13275,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         );
         if (amount <= 0) return 0;
 
-        state.balance += amount;
+        addBalance(amount);
         updateStats();
         saveGame();
         showMuseumOfflineIncome(amount);
@@ -13349,7 +13451,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     setInterval(() => {
         if (state.over || document.hidden) return;
         calcMuseoStats();
-        if (museoIncomePerSec > 0) { state.balance += Math.floor(museoIncomePerSec * prestigeMuseumMult()); updateStats(); }
+        if (museoIncomePerSec > 0) { addBalance(Math.floor(museoIncomePerSec * prestigeMuseumMult())); updateStats(); }
     }, 1000);
 
     document.addEventListener('visibilitychange', () => {
@@ -13487,10 +13589,10 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         if (ruletaSelectedNum === null) { showRuletaMsg('⚠️ Elige un número primero', 'warn'); return; }
         const betInp = document.getElementById('ruletaBetInput');
         const bet = parseInt(betInp.value, 10);
-        if (isNaN(bet) || bet <= 0) { showRuletaMsg('⚠️ Introduce una apuesta válida', 'warn'); return; }
-        if (bet > state.balance) { showRuletaMsg('⚠️ Saldo insuficiente', 'warn'); return; }
+        if (!Number.isSafeInteger(bet) || bet <= 0 || bet > TBC_MAX_GAME_BET) { showRuletaMsg('⚠️ Introduce una apuesta válida', 'warn'); return; }
+        if (!balanceAtLeast(bet)) { showRuletaMsg('⚠️ Saldo insuficiente', 'warn'); return; }
 
-        state.balance -= bet;
+        subtractBalance(bet);
         ruletaLastBet = bet;
         updateStats();
         ruletaCasinoSpinning = true;
@@ -13551,7 +13653,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     function resolveRuletaResult(resultNum) {
         if (resultNum === ruletaSelectedNum) {
             const prize = ruletaLastBet * 55;
-            state.balance += prize;
+            addBalance(prize);
             updateStats(); saveGame();
             showRuletaMsg('🎉 ¡GANASTE! El ' + resultNum + ' — +' + fmtNum(prize) + '$', 'win');
         } else {
@@ -13569,8 +13671,8 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     }
 
     function setRuletaBetQuick(fraction) {
-        const val = Math.floor(state.balance * fraction);
-        document.getElementById('ruletaBetInput').value = val > 0 ? val : '';
+        const val = moneyValue(state.balance).times(fraction).floor();
+        document.getElementById('ruletaBetInput').value = val.gt(0) ? Math.min(TBC_MAX_GAME_BET, balanceAsSafeNumber(val)) : '';
     }
 
     window.spinRuletaCasino  = spinRuletaCasino;
@@ -13807,7 +13909,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         PETS_DATA.forEach(p => {
             const owned = state.ownedPets.includes(p.id);
             const equipped = state.equippedPet === p.id;
-            const canAfford = state.balance >= p.price;
+            const canAfford = balanceAtLeast(p.price);
             const card = document.createElement('div');
             card.className = 'mascota-card' + (equipped ? ' equipped' : owned ? ' owned' : '');
             let btnHtml;
@@ -13869,7 +13971,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     function buyMascota(id) {
         const p = PETS_DATA.find(x => x.id === id);
         if (!p) return;
-        if (state.balance < p.price) {
+        if (balanceLessThan(p.price)) {
             playSound('click');
             document.getElementById('balance').parentElement.classList.add('shake');
             setTimeout(() => document.getElementById('balance').parentElement.classList.remove('shake'), 400);
@@ -13877,7 +13979,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         }
         if (!state.ownedPets) state.ownedPets = [];
         if (state.ownedPets.includes(id)) return;
-        state.balance -= p.price;
+        subtractBalance(p.price);
         state.ownedPets.push(id);
         updateStats();
         saveGame();
@@ -14300,7 +14402,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         const deadline = Date.now() + timeMins * 60 * 1000;
 
         state.loan = { amount, repay, remaining: repay, deadline, totalMs: timeMins * 60 * 1000 };
-        state.balance += amount;
+        addBalance(amount);
         refreshShopPotionBtns();
 
         updateStats();
@@ -14314,12 +14416,12 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     function repayAll() {
         if (!state.loan) return;
         const due = Math.ceil(state.loan.remaining);
-        if (state.balance < due) {
+        if (balanceLessThan(due)) {
             document.getElementById('balance').parentElement.classList.add('shake');
             setTimeout(() => document.getElementById('balance').parentElement.classList.remove('shake'), 400);
             return;
         }
-        state.balance -= due;
+        subtractBalance(due);
         state.loan = null;
         clearInterval(loanTimerInterval); loanTimerInterval = null;
         document.getElementById('loanIndicator').style.display = 'none';
@@ -14333,13 +14435,13 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     function repayPartial() {
         if (!state.loan) return;
         const amt = Math.floor(parseFloat(document.getElementById('loanPayInput').value) || 0);
-        if (amt <= 0 || amt > state.balance) {
+        if (amt <= 0 || !balanceAtLeast(amt)) {
             document.getElementById('balance').parentElement.classList.add('shake');
             setTimeout(() => document.getElementById('balance').parentElement.classList.remove('shake'), 400);
             return;
         }
         const pay = Math.min(amt, state.loan.remaining);
-        state.balance -= pay;
+        subtractBalance(pay);
         state.loan.remaining -= pay;
         if (state.loan.remaining <= 0) {
             state.loan = null;
@@ -14404,7 +14506,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         if (remaining <= 0) {
             clearInterval(loanTimerInterval); loanTimerInterval = null;
             const debt = Math.ceil(state.loan.remaining);
-            state.balance = Math.max(0, state.balance - debt);
+            subtractBalance(debt);
             state.loan = null;
             if (hudEl) hudEl.style.display = 'none';
             closeLoans();
@@ -14429,7 +14531,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         } else if (state.loan) {
             // Préstamo vencido mientras estabas fuera — siempre derrota
             const debt = Math.ceil(state.loan.remaining);
-            state.balance = Math.max(0, state.balance - debt);
+            subtractBalance(debt);
             state.loan = null;
             document.getElementById('loanIndicator').style.display = 'none';
             if (!state.over) {
@@ -14457,7 +14559,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
 
         const rec = getRecord();
         const fmt = n => Math.round(n||0).toLocaleString(tbcNumberLocale());
-        const fmtM = n => fmt(n) + ' $';
+        const fmtM = n => formatMoney(n) + ' $';
 
         // COLECCIÓN
         document.getElementById('ds_opened').textContent   = fmt(state.opened);
@@ -14474,8 +14576,8 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         saveGame();
 
         // DINERO
-        const total = (state.balance||0) + (state.invValue||0);
-        const roi = state.spent > 0 ? (((total - 2000) / state.spent) * 100).toFixed(1) : null;
+        const total = moneyValue(state.balance||0).plus(state.invValue||0);
+        const roi = state.spent > 0 ? total.minus(2000).div(state.spent).times(100).toFixed(1) : null;
         document.getElementById('ds_balance').textContent    = fmtM(state.balance);
         document.getElementById('ds_maxBalance').textContent = fmtM(state.maxBalance||state.balance);
         document.getElementById('ds_spent').textContent      = fmtM(state.spent);
@@ -14677,7 +14779,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         // Empty player cards
         document.getElementById('pokerPlayerCards').innerHTML=
             Array(5).fill('<div class="pcard face-down"></div>').join('');
-        document.getElementById('pokerBetInput').value=Math.min(1000,Math.floor(state.balance));
+        document.getElementById('pokerBetInput').value=Math.min(1000,safeGameBetLimit());
     }
 
     function closePoker() {
@@ -14687,7 +14789,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     function pkDeal() {
         if (!requirePlayerLevel(175, 'El póker')) return;
         const bet=parseInt(document.getElementById('pokerBetInput').value)||0;
-        if(bet<=0||bet>state.balance||state.balance<=0){
+        if(!Number.isSafeInteger(bet)||bet<=0||bet>TBC_MAX_GAME_BET||!balanceAtLeast(bet)||balanceAtMost(0)){
             document.getElementById('balance').parentElement.classList.add('shake');
             setTimeout(()=>document.getElementById('balance').parentElement.classList.remove('shake'),400);
             return;
@@ -14779,7 +14881,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
                 state.pokerPlayed=(state.pokerPlayed||0)+1;
                 if(playerWins){
                     const gain=pks.bet*POKER_WIN_MULTIPLIER;
-                    state.balance+=gain;
+                    addBalance(gain);
                     state.pokerWon=(state.pokerWon||0)+1;
                     recordCollectorMissionAction('poker-win');
                     addXP(30);
@@ -14792,8 +14894,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
                     playSound('win');
                     confetti({particleCount:140,spread:90,colors:['#4ade80','#fbbf24','#ffffff'],origin:{y:0.6}});
                 } else {
-                    state.balance-=pks.bet;
-                    if(state.balance<0) state.balance=0;
+                    subtractBalance(pks.bet);
                     state.pokerProfit=(state.pokerProfit||0)-pks.bet;
                     banner.className='poker-result-banner lose';
                     rtitle.textContent=POKER_BOT_NAMES[winnerBotIdx]+' GANA';
@@ -14810,7 +14911,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
 
     function pkSetBet(v){
         const inp=document.getElementById('pokerBetInput');
-        inp.value = v==='max'?Math.floor(state.balance):Math.min(v,Math.floor(state.balance));
+        inp.value = v==='max'?safeGameBetLimit():Math.min(v,safeGameBetLimit());
     }
 
     const BLACKJACK_SUITS = ['♠','♥','♦','♣'];
@@ -14913,14 +15014,14 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         document.getElementById('bjPlayerTotal').textContent = round.player.length
             ? `Total: ${blackjackHandValue(round.player)}`
             : '';
-        document.getElementById('bjBalance').textContent = `${Math.floor(state.balance).toLocaleString(tbcNumberLocale())} $`;
+        document.getElementById('bjBalance').textContent = `${formatMoney(state.balance)} $`;
         document.getElementById('bjMessage').textContent = round.message ||
             (playerTurn ? `Apuesta: ${round.bet.toLocaleString(tbcNumberLocale())} $ · Elige pedir o plantarte.` : 'Elige una apuesta para empezar.');
         document.getElementById('bjBetControls').style.display = round.phase === 'bet' ? 'flex' : 'none';
         document.getElementById('bjPlayerActions').style.display = playerTurn ? 'flex' : 'none';
         document.getElementById('bjResultActions').style.display = showResult ? 'flex' : 'none';
         document.getElementById('bjDoubleBtn').disabled =
-            !playerTurn || round.player.length !== 2 || round.doubled || state.balance < round.bet;
+            !playerTurn || round.player.length !== 2 || round.doubled || balanceLessThan(round.bet);
     }
 
     function openBlackjack() {
@@ -14931,7 +15032,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         document.getElementById('blackjackOverlay').classList.add('open');
         if (state.blackjackRound.phase === 'bet') {
             const input = document.getElementById('bjBetInput');
-            input.value = Math.min(250, Math.floor(state.balance));
+            input.value = Math.min(250, balanceAsSafeNumber());
         }
         renderBlackjack();
     }
@@ -14943,21 +15044,21 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
 
     function bjSetBet(amount) {
         const input = document.getElementById('bjBetInput');
-        const value = amount === 'max' ? Math.floor(state.balance) : Math.floor(Number(amount) || 0);
-        input.value = Math.max(1, Math.min(value, Math.floor(state.balance)));
+        const value = amount === 'max' ? safeGameBetLimit() : Math.floor(Number(amount) || 0);
+        input.value = Math.max(1, Math.min(value, safeGameBetLimit()));
     }
 
     function startBlackjackRound() {
         if (!requirePlayerLevel(150, 'El blackjack')) return;
         if (state.over || state.blackjackRound.phase === 'player') return;
         const bet = Math.floor(Number(document.getElementById('bjBetInput').value) || 0);
-        if (!Number.isSafeInteger(bet) || bet < 1 || bet > state.balance) {
+        if (!Number.isSafeInteger(bet) || bet < 1 || bet > TBC_MAX_GAME_BET || !balanceAtLeast(bet)) {
             document.getElementById('bjMessage').textContent = 'Introduce una apuesta válida dentro de tu saldo.';
             return;
         }
 
         const deck = createBlackjackDeck();
-        state.balance -= bet;
+        subtractBalance(bet);
         state.spent += bet;
         state.blackjackRound = {
             phase:'player',
@@ -15003,7 +15104,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         round.outcome = outcome;
         round.payout = payouts[outcome];
         round.message = `${labels[outcome]} ${outcome === 'lose' ? `−${round.bet.toLocaleString(tbcNumberLocale())}` : `Balance neto: ${outcome === 'push' ? '0' : '+' + (round.payout - round.bet).toLocaleString(tbcNumberLocale())}`} $.`;
-        state.balance += round.payout;
+        addBalance(round.payout);
         updateStats();
         renderBlackjack();
         saveGame();
@@ -15042,11 +15143,11 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     function bjDouble() {
         const round = state.blackjackRound;
         if (!round || round.phase !== 'player' || round.player.length !== 2 || round.doubled) return;
-        if (state.balance < round.bet) {
+        if (balanceLessThan(round.bet)) {
             renderBlackjack();
             return;
         }
-        state.balance -= round.bet;
+        subtractBalance(round.bet);
         state.spent += round.bet;
         round.bet *= 2;
         round.doubled = true;
@@ -15061,7 +15162,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             phase:'bet', deck:[], player:[], dealer:[], bet:0,
             doubled:false, outcome:'', message:'Elige una apuesta para empezar.', payout:0
         };
-        document.getElementById('bjBetInput').value = Math.min(250, Math.floor(state.balance));
+        document.getElementById('bjBetInput').value = Math.min(250, balanceAsSafeNumber());
         renderBlackjack();
         saveGame();
     }
@@ -15262,7 +15363,8 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             : Number(counters[mission.metric]) || 0;
         const reward = { ...mission.reward };
         if (reward.type === 'coins') {
-            reward.amount = Math.max(reward.minimum || 0, Math.floor((Number(state.balance) || 0) * (reward.rate || 0)));
+            const calculatedReward = moneyValue(state.balance).times(reward.rate || 0).floor();
+            reward.amount = Math.max(reward.minimum || 0, balanceAsSafeNumber(calculatedReward));
             reward.label = `${reward.amount.toLocaleString(tbcNumberLocale())} ${tbcLanguage === 'en' ? 'coins' : tbcLanguage === 'fr' ? 'pièces' : 'monedas'}`;
         }
         return {
@@ -15565,7 +15667,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             channel: 'the-best-collector',
             type: 'snapshot',
             payload: {
-                balance: Number(state.balance) || 0,
+                balance: balanceAsSafeNumber(),
                 level,
                 xp: Number(state.xp) || 0,
                 xpToNextLevel: atMaxLevel ? 0 : xpForLevel(level),
@@ -15707,7 +15809,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             const fallbackDuration = mission.id === 'daily-auction' ? 5 * 60 : 3 * 60;
             grantCollectorPotion(mission.reward.potion || fallbackPotion, mission.reward.durationSeconds || fallbackDuration);
         } else if (mission.reward.type === 'coins') {
-            state.balance += Number(mission.reward.amount) || 0;
+            addBalance(Number(mission.reward.amount) || 0);
             updateStats();
         } else if (mission.reward.type === 'skillPoints') {
             state.skillPoints = (Number(state.skillPoints) || 0) + (Number(mission.reward.amount) || 0);
@@ -15881,8 +15983,8 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         safe76();
 
         const destinations = [
-            {id:'science',icon:'🏛️',name:['Ruinas olvidadas','Forgotten Ruins','Ruines oubliées'],desc:['Busca tesoros enterrados. Probabilidades principales: 10 % legendario.','Search for buried treasures. Main odds: 10% legendary.','Cherchez des trésors enfouis. Chances principales : 10 % légendaire.'],seconds:10*60,odds:{legendario:10}},
-            {id:'space',icon:'🏜️',name:['Desierto prohibido','Forbidden Desert','Désert interdit'],desc:['Atraviesa las dunas en busca de reliquias. Probabilidades principales: 25 % legendario.','Cross the dunes in search of relics. Main odds: 25% legendary.','Traversez les dunes à la recherche de reliques. Chances principales : 25 % légendaire.'],seconds:20*60,odds:{legendario:25}},
+            {id:'science',icon:'🏛️',name:['Ruinas olvidadas','Forgotten Ruins','Ruines oubliées'],desc:['Busca tesoros enterrados. Probabilidades: 30 % común · 30 % especial · 30 % épico · 10 % legendario · 0 % mítico.','Search for buried treasures. Odds: 30% common · 30% special · 30% epic · 10% legendary · 0% mythic.','Cherchez des trésors enfouis. Chances : 30 % commun · 30 % spécial · 30 % épique · 10 % légendaire · 0 % mythique.'],seconds:10*60,odds:{legendario:10},excludeMythic:true},
+            {id:'space',icon:'🏜️',name:['Desierto prohibido','Forbidden Desert','Désert interdit'],desc:['Atraviesa las dunas en busca de reliquias. Probabilidades: 25 % común · 25 % especial · 25 % épico · 25 % legendario · 0 % mítico.','Cross the dunes in search of relics. Odds: 25% common · 25% special · 25% epic · 25% legendary · 0% mythic.','Traversez les dunes à la recherche de reliques. Chances : 25 % commun · 25 % spécial · 25 % épique · 25 % légendaire · 0 % mythique.'],seconds:20*60,odds:{legendario:25},excludeMythic:true},
             {id:'games',icon:'🕳️',name:['Abismo de los coleccionistas','Collectors’ Abyss','Abîme des collectionneurs'],desc:['Recupera piezas del abismo. Probabilidades principales: 50 % legendario · 5 % mítico.','Recover pieces from the abyss. Main odds: 50% legendary · 5% mythic.','Récupérez des objets de l’abîme. Chances principales : 50 % légendaire · 5 % mythique.'],seconds:30*60,odds:{legendario:50,mitico:5}},
             {id:'pop',icon:'🏰',name:['Ciudadela celestial','Celestial Citadel','Citadelle céleste'],desc:['Explora una fortaleza entre las nubes. Probabilidades principales: 55 % legendario.','Explore a fortress among the clouds. Main odds: 55% legendary.','Explorez une forteresse dans les nuages. Chances principales : 55 % légendaire.'],seconds:60*60,odds:{legendario:55}},
             {id:'transcendence',icon:'🌠',name:['Trascendencia absoluta','Absolute Transcendence','Transcendance absolue'],desc:['Probabilidades principales: 2 % premio de la Ruleta CeraVe Trascendencia Absoluta · 50 % legendario · 18 % mítico.','Main odds: 2% CeraVe Absolute Transcendence Roulette prize · 50% legendary · 18% mythic.','Chances principales : 2 % prix de la roulette CeraVe Transcendance absolue · 50 % légendaire · 18 % mythique.'],seconds:3*60*60,odds:{cerave:2,legendario:50,mitico:18}}
@@ -15912,7 +16014,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
                 threshold+=chance;
             }
             const excluded=['legendario'];
-            if(Number(dest.odds?.mitico)>0)excluded.push('mitico');
+            if(Number(dest.odds?.mitico)>0||dest.excludeMythic)excluded.push('mitico');
             const candidates=items.filter(item=>!excluded.includes(item.rarity));
             return getRandom76(candidates.length?candidates:items);
         };
@@ -16213,7 +16315,10 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         // Actualizar las pantallas de progreso cuando se descubre un objeto.
         const previousUpdateVitrinaUI=updateVitrinaUI;
         updateVitrinaUI=function(){previousUpdateVitrinaUI();const active=document.querySelector('.tbc76-tab.is-active')?.dataset.tab;if(modal.classList.contains('open')&&(active==='collections'||active==='guild'))render76();};
-        window.addEventListener('beforeunload',()=>{try{saveGame();}catch(e){}});
+        const saveOnExit76=()=>{try{saveGame();}catch(e){}};
+        document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveOnExit76();});
+        window.addEventListener('pagehide',saveOnExit76);
+        window.addEventListener('beforeunload',saveOnExit76);
     })();
     Object.assign(TBC_TRANSLATIONS.en, {
         '🧭 EXPEDICIONES':'🧭 EXPEDITIONS','📜 ENCARGOS':'📜 CONTRACTS','🏅 RECOMPENSAS':'🏅 REWARDS','📊 ESTADÍSTICAS+':'📊 STATS+',
@@ -17244,14 +17349,14 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
                 const nextCost = collectorCrateCost(boxes[currentKey].cost);
                 if (autoRun77.opened >= autoRun77.maxSpins) { stopAutoWith77('Autoapertura detenida: límite de cofres alcanzado.'); return; }
                 if (autoRun77.spent + nextCost > autoRun77.maxSpend) { stopAutoWith77('Autoapertura detenida: gasto máximo alcanzado.'); return; }
-                if (state.balance < nextCost) { stopAutoWith77('Autoapertura detenida: saldo insuficiente para otro cofre.'); return; }
+                if (balanceLessThan(nextCost)) { stopAutoWith77('Autoapertura detenida: saldo insuficiente para otro cofre.'); return; }
             }
             autoTimer77 = window.setTimeout(() => {
                 autoTimer77 = null;
                 if (!autoAbrirActive || autoAbrirPaused || state.over) return;
                 const cost = collectorCrateCost(boxes[currentKey].cost);
                 if (state.spinning) { scheduleNextAutoSpin(); return; }
-                if (autoRun77 && (autoRun77.opened >= autoRun77.maxSpins || autoRun77.spent + cost > autoRun77.maxSpend || state.balance < cost)) {
+                if (autoRun77 && (autoRun77.opened >= autoRun77.maxSpins || autoRun77.spent + cost > autoRun77.maxSpend || balanceLessThan(cost))) {
                     scheduleNextAutoSpin();
                     return;
                 }
