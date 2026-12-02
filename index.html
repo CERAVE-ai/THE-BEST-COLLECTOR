@@ -5487,6 +5487,68 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
 
 <script defer>
 
+    // Centraliza los temporizadores del juego para poder deduplicar y limpiar los intervalos.
+    const TBC_TIMER_MANAGER = (() => {
+        const intervals = new Map();
+        const timeouts = new Map();
+        const uniqueIntervals = new Map();
+        const native = {
+            setInterval: window.setInterval.bind(window),
+            clearInterval: window.clearInterval.bind(window),
+            setTimeout: window.setTimeout.bind(window),
+            clearTimeout: window.clearTimeout.bind(window)
+        };
+        const setIntervalManaged = (callback, delay, ...args) => {
+            const id = native.setInterval(callback, delay, ...args);
+            intervals.set(id, { delay: Number(delay) || 0, createdAt: Date.now() });
+            return id;
+        };
+        const setUniqueInterval = (key, callback, delay, ...args) => {
+            const current = uniqueIntervals.get(key);
+            if (current && intervals.has(current)) return current;
+            const id = setIntervalManaged(callback, delay, ...args);
+            uniqueIntervals.set(key, id);
+            return id;
+        };
+        const clearIntervalManaged = id => {
+            if (id == null) return;
+            native.clearInterval(id);
+            intervals.delete(id);
+            for (const [key, value] of uniqueIntervals) {
+                if (value === id) uniqueIntervals.delete(key);
+            }
+        };
+        const setTimeoutManaged = (callback, delay, ...args) => {
+            let id;
+            id = native.setTimeout((...callbackArgs) => {
+                timeouts.delete(id);
+                if (typeof callback === 'function') callback(...callbackArgs);
+            }, delay, ...args);
+            timeouts.set(id, { delay: Number(delay) || 0, createdAt: Date.now() });
+            return id;
+        };
+        const clearTimeoutManaged = id => {
+            if (id == null) return;
+            native.clearTimeout(id);
+            timeouts.delete(id);
+        };
+        const clearAllIntervals = () => {
+            for (const id of intervals.keys()) native.clearInterval(id);
+            intervals.clear();
+            uniqueIntervals.clear();
+        };
+        const getCounts = () => ({ intervals: intervals.size, timeouts: timeouts.size });
+        try {
+            window.setInterval = setIntervalManaged;
+            window.clearInterval = clearIntervalManaged;
+            window.setTimeout = setTimeoutManaged;
+            window.clearTimeout = clearTimeoutManaged;
+        } catch (error) {
+            console.warn('[Timer manager] No se pudieron interceptar todos los temporizadores.');
+        }
+        return { setInterval: setIntervalManaged, setUniqueInterval, clearInterval: clearIntervalManaged, setTimeout: setTimeoutManaged, clearTimeout: clearTimeoutManaged, clearAllIntervals, getCounts };
+    })();
+
     // ═══════════════════ CRAZYGAMES SDK V3 ═══════════════════
     // El juego sigue funcionando normalmente fuera de CrazyGames.
     let tbcCrazySdkReady = false;
@@ -6044,10 +6106,16 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     };
 
     let currentKey = 'tech';
+    let inventoryRevision = 0;
     let inventory = [];
+    let inventoryPage = 0;
+    const INVENTORY_PAGE_SIZE = 100;
+    const pendingSaleIds = new Set();
+    let inventoryViewCache = { key: null, entries: [] };
+    let lastInventoryCriteriaKey = '';
     const LEVEL_MAX = 1000;
     const TBC_MAX_GAME_BET = Math.floor(Number.MAX_SAFE_INTEGER / 100);
-    const TBCMoney = Decimal.clone({ precision:80, rounding:Decimal.ROUND_DOWN, toExpNeg:-7, toExpPos:21 });
+    const TBCMoney = Decimal.clone({ precision:400, rounding:Decimal.ROUND_DOWN, toExpNeg:-7, toExpPos:21 });
     function moneyValue(value) {
         try {
             const parsed = value instanceof TBCMoney ? value : new TBCMoney(value == null || value === '' ? 0 : value);
@@ -6077,6 +6145,84 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             return integer.replace(/\B(?=(\d{3})+(?!\d))/g, group);
         }
     }
+    function priceValue(itemOrPrice) {
+        return moneyValue(itemOrPrice && typeof itemOrPrice === 'object' && 'price' in itemOrPrice ? itemOrPrice.price : itemOrPrice);
+    }
+    function addInventoryValue(value) {
+        state.invValue = moneyValue(state.invValue || 0).plus(priceValue(value)).toString();
+    }
+    function subtractInventoryValue(value) {
+        state.invValue = moneyValue(state.invValue || 0).minus(priceValue(value)).max(0).toString();
+    }
+    function addSaleEarnings(value) {
+        state.earned = moneyValue(state.earned || 0).plus(moneyValue(value)).toString();
+    }
+    function updateBestItemPrice(value) {
+        const price = priceValue(value);
+        if (price.gt(state.best || 0)) state.best = price.toString();
+    }
+    function salePayout(item) {
+        const multiplier = item && item.source === 'chest' ? prestigeMult() : 1;
+        return priceValue(item).times(moneyValue(multiplier)).toDecimalPlaces(0, TBCMoney.ROUND_FLOOR);
+    }
+    function saleXpFor(value) {
+        return balanceAsSafeNumber(moneyValue(value).div(20000).floor().times(10).max(5));
+    }
+    const trackedInventoryItems = new WeakMap();
+    function trackInventoryItem(item) {
+        if (!item || typeof item !== 'object') return item;
+        if (trackedInventoryItems.has(item)) return trackedInventoryItems.get(item);
+        const proxy = new Proxy(item, {
+            set(target, key, value, receiver) {
+                const changed = !Object.is(target[key], value);
+                const result = Reflect.set(target, key, value, receiver);
+                if (result && changed && ['price','rarity','mutation','favorite','_id'].includes(key)) {
+                    inventoryRevision++;
+                    inventoryViewCache = { key: null, entries: [] };
+                }
+                return result;
+            },
+            deleteProperty(target, key) {
+                const hadKey = Object.prototype.hasOwnProperty.call(target, key);
+                const result = Reflect.deleteProperty(target, key);
+                if (result && hadKey) {
+                    inventoryRevision++;
+                    inventoryViewCache = { key: null, entries: [] };
+                }
+                return result;
+            }
+        });
+        trackedInventoryItems.set(item, proxy);
+        trackedInventoryItems.set(proxy, proxy);
+        return proxy;
+    }
+    function trackInventory(items) {
+        const array = (Array.isArray(items) ? items : []).map(trackInventoryItem);
+        inventoryRevision++;
+        inventoryViewCache = { key: null, entries: [] };
+        return new Proxy(array, {
+            set(target, key, value, receiver) {
+                const oldValue = target[key];
+                const wrapped = key === 'length' ? value : trackInventoryItem(value);
+                const result = Reflect.set(target, key, wrapped, receiver);
+                if (result && !Object.is(oldValue, wrapped)) {
+                    inventoryRevision++;
+                    inventoryViewCache = { key: null, entries: [] };
+                }
+                return result;
+            },
+            deleteProperty(target, key) {
+                const hadKey = Object.prototype.hasOwnProperty.call(target, key);
+                const result = Reflect.deleteProperty(target, key);
+                if (result && hadKey) {
+                    inventoryRevision++;
+                    inventoryViewCache = { key: null, entries: [] };
+                }
+                return result;
+            }
+        });
+    }
+    inventory = trackInventory(inventory);
     let state = { balance:new TBCMoney(2000), spent:0, invValue:0, opened:0, best:0, spinning:false, over:false, items:[], commonCount:0, miticoCount:0, consecutiveMiticos:0, lastWasmitico:false, timeInGame:0, gotSuerteMax:false, coinWinStreak:0, coinLoseStreak:0, ruletaCharges:0, miticosForRuleta:0, superRuletaCharges:0, miticosForSuperRuleta:0, hyperRuletaCharges:0, superSpinsForHyper:0, auctionWins:0, universalCount:0, potionsBought:0, pityCount:0, silenceCharges:0, prestige:0, prestigeUpgrades:{merchant:0,museum:0,luck:0,xp:0}, ownedPets:[], equippedPet:null, sold:0, earned:0, crafted:0, craftFailSafe:0, maxBalance:2000, pokerPlayed:0, pokerWon:0, pokerProfit:0, pokerMaxWin:0, sessionStart:Date.now(), playTime:0, loan:null, xp:0, level:1, skillPoints:0, blackMarket:null, collectorSkillLevels:{}, collectorMissionProgress:null, collectorPotionEnds:{}, qolSettings:{musicVolume:100,effectsVolume:100,parasitesEnabled:true,screenShakeEnabled:true}, chestRarityStats:{} };
     state.anunciosEspanaSpins = 0;
     state.dailyLogin = { streak:0, lastClaimDate:null, missedStreak:0, recoveryLocked:false, lastRewardAmount:0 };
@@ -7159,8 +7305,8 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         const bonusWinner = { ...winner, price: finalPrice, favorite: false, mutation: mutation.id, source:'chest',
             _id: Date.now() + Math.floor(Math.random()*99999),
             ...(isInfected ? { infected: true, infectedSince: Date.now(), parasiteUsed: false } : {}) };
-        state.invValue += finalPrice;
-        if (finalPrice > state.best) state.best = finalPrice;
+        addInventoryValue(finalPrice);
+        updateBestItemPrice(finalPrice);
         inventory.push(bonusWinner);
         registerVitrinaItem(bonusWinner);
         completeGameTutorialAction(0);
@@ -7419,27 +7565,84 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         }
     }
 
+    function ensureInventoryItemIds() {
+        const seen = new Set();
+        let nextId = Date.now() * 1000;
+        inventory.forEach(item => {
+            let id = item && item._id;
+            if (id == null || id === '' || seen.has(String(id))) {
+                while (seen.has(String(nextId))) nextId++;
+                item._id = nextId++;
+                id = item._id;
+            }
+            seen.add(String(id));
+        });
+    }
+
+    function getInventoryFilterKey() {
+        return JSON.stringify([
+            document.getElementById('inventoryRarityFilter')?.value || 'all',
+            document.getElementById('inventoryMutationFilter')?.value || 'all',
+            document.getElementById('inventoryMinPrice')?.value || '',
+            document.getElementById('inventoryMaxPrice')?.value || '',
+            document.getElementById('inventorySort')?.value || 'newest'
+        ]);
+    }
+
+    function appendInventoryPagination(container, total, page) {
+        const pages = Math.ceil(total / INVENTORY_PAGE_SIZE);
+        if (pages <= 1) return;
+        const nav = document.createElement('nav');
+        nav.className = 'inventory-pagination';
+        nav.setAttribute('aria-label', tbcLanguage === 'en' ? 'Inventory pages' : tbcLanguage === 'fr' ? 'Pages de l’inventaire' : 'Páginas del inventario');
+        nav.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:14px 8px;';
+        const buttonStyle = 'border:1px solid rgba(255,255,255,.16);border-radius:9px;padding:8px 12px;background:#1e293b;color:white;font-weight:800;cursor:pointer;';
+        const previous = document.createElement('button');
+        previous.type = 'button';
+        previous.textContent = tbcLanguage === 'en' ? '← Previous' : tbcLanguage === 'fr' ? '← Précédent' : '← Anterior';
+        previous.style.cssText = buttonStyle;
+        previous.disabled = page <= 0;
+        previous.addEventListener('click', () => { inventoryPage = Math.max(0, inventoryPage - 1); renderInventory(); });
+        const label = document.createElement('span');
+        label.style.cssText = 'color:#cbd5e1;font-size:12px;font-weight:800;';
+        label.textContent = tbcLanguage === 'en'
+            ? `Page ${page + 1} of ${pages}`
+            : tbcLanguage === 'fr'
+                ? `Page ${page + 1} sur ${pages}`
+                : `Página ${page + 1} de ${pages}`;
+        const next = document.createElement('button');
+        next.type = 'button';
+        next.textContent = tbcLanguage === 'en' ? 'Next →' : tbcLanguage === 'fr' ? 'Suivant →' : 'Siguiente →';
+        next.style.cssText = buttonStyle;
+        next.disabled = page >= pages - 1;
+        next.addEventListener('click', () => { inventoryPage = Math.min(pages - 1, inventoryPage + 1); renderInventory(); });
+        nav.append(previous, label, next);
+        container.appendChild(nav);
+    }
+
     function getInventoryViewEntries() {
         const rarityFilter = document.getElementById('inventoryRarityFilter')?.value || 'all';
         const mutationFilter = document.getElementById('inventoryMutationFilter')?.value || 'all';
         const minRaw = document.getElementById('inventoryMinPrice')?.value || '';
         const maxRaw = document.getElementById('inventoryMaxPrice')?.value || '';
-        const minPrice = minRaw === '' ? null : Math.max(0, Number(minRaw));
-        const maxPrice = maxRaw === '' ? null : Math.max(0, Number(maxRaw));
+        const minPrice = minRaw === '' ? null : moneyValue(minRaw).max(0);
+        const maxPrice = maxRaw === '' ? null : moneyValue(maxRaw).max(0);
         const sortMode = document.getElementById('inventorySort')?.value || 'newest';
+        const cacheKey = JSON.stringify([inventoryRevision, rarityFilter, mutationFilter, minRaw, maxRaw, sortMode]);
+        if (inventoryViewCache.key === cacheKey) return inventoryViewCache.entries;
         const rarityOrder = Object.keys(rarities);
         const entries = inventory.map((item, origIdx) => ({ item, origIdx })).filter(({ item }) => {
             if (rarityFilter !== 'all' && item.rarity !== rarityFilter) return false;
             if (mutationFilter !== 'all' && (item.mutation || 'normal') !== mutationFilter) return false;
-            const price = Number(item.price) || 0;
-            if (minPrice !== null && price < minPrice) return false;
-            if (maxPrice !== null && price > maxPrice) return false;
+            const price = priceValue(item);
+            if (minPrice !== null && price.lt(minPrice)) return false;
+            if (maxPrice !== null && price.gt(maxPrice)) return false;
             return true;
         });
         entries.sort((a, b) => {
             const newestFirst = () => b.origIdx - a.origIdx;
-            if (sortMode === 'price-desc') return (Number(b.item.price) || 0) - (Number(a.item.price) || 0) || newestFirst();
-            if (sortMode === 'price-asc') return (Number(a.item.price) || 0) - (Number(b.item.price) || 0) || newestFirst();
+            if (sortMode === 'price-desc') return priceValue(b.item).comparedTo(priceValue(a.item)) || newestFirst();
+            if (sortMode === 'price-asc') return priceValue(a.item).comparedTo(priceValue(b.item)) || newestFirst();
             if (sortMode === 'rarity') {
                 return rarityOrder.indexOf(b.item.rarity) - rarityOrder.indexOf(a.item.rarity) || newestFirst();
             }
@@ -7450,21 +7653,39 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             }
             return newestFirst();
         });
+        inventoryViewCache = { key: cacheKey, entries };
         return entries;
     }
 
     function renderInventory() {
         const c = document.getElementById('inventory');
         if (!c) return;
+        ensureInventoryItemIds();
+        const filterKey = getInventoryFilterKey();
+        if (filterKey !== lastInventoryCriteriaKey) {
+            inventoryPage = 0;
+            lastInventoryCriteriaKey = filterKey;
+        }
         c.innerHTML = '';
         const entries = getInventoryViewEntries();
         const count = document.getElementById('inventoryResultsCount');
-        if (count) count.textContent = `${entries.length} / ${inventory.length} objetos`;
+        if (count) {
+            const start = entries.length ? inventoryPage * INVENTORY_PAGE_SIZE + 1 : 0;
+            const end = Math.min(entries.length, (inventoryPage + 1) * INVENTORY_PAGE_SIZE);
+            count.textContent = tbcLanguage === 'en'
+                ? `Showing ${start}–${end} of ${entries.length} filtered (${inventory.length} total)`
+                : tbcLanguage === 'fr'
+                    ? `Affichage ${start}–${end} sur ${entries.length} filtrés (${inventory.length} au total)`
+                    : `Mostrando ${start}–${end} de ${entries.length} filtrados (${inventory.length} en total)`;
+        }
         if (!entries.length) {
             c.innerHTML = '<div class="inventory-empty">No hay objetos que coincidan con estos filtros.</div>';
             return;
         }
-        entries.forEach(({ item, origIdx }) => {
+        const pages = Math.max(1, Math.ceil(entries.length / INVENTORY_PAGE_SIZE));
+        inventoryPage = Math.max(0, Math.min(inventoryPage, pages - 1));
+        const visibleEntries = entries.slice(inventoryPage * INVENTORY_PAGE_SIZE, (inventoryPage + 1) * INVENTORY_PAGE_SIZE);
+        visibleEntries.forEach(({ item }) => {
             const salePrice = item.price;
             const itemCurrency = item.currency || '$';
             const isFav = !!item.favorite;
@@ -7487,31 +7708,36 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
                 <div class="inv-card-icon"></div>
                 <div class="inv-card-name"></div>
                 ${item.source === 'anuncios-espana' ? '<div class="mutation-badge anuncios-espana-badge">🇪🇸 ANUNCIOS ESPAÑA</div>' : item.source === 'cerave-trascendencia' ? '<div class="mutation-badge cerave-inventory-badge">🧴 CERAVE TRASCENDENCIA</div>' : (() => { const m = mutations[item.mutation] || mutations.normal; return `<div class="mutation-badge mutation-${m.id}">${m.icon} ${m.label}</div>`; })()}
-                <div class="inv-card-price">${salePrice.toLocaleString(tbcNumberLocale())} ${itemCurrency}</div>
+                <div class="inv-card-price">${formatMoney(salePrice)} ${itemCurrency}</div>
                 <div class="sell-overlay">
                     <div class="sell-overlay-text">💰 VENDER</div>
-                    <div class="sell-overlay-price">${salePrice.toLocaleString(tbcNumberLocale())} ${itemCurrency}</div>
+                    <div class="sell-overlay-price">${formatMoney(salePrice)} ${itemCurrency}</div>
                 </div>
             `;
             d.querySelector('.inv-card-icon').textContent = item.icon;
             d.querySelector('.inv-card-name').textContent = item.name;
             d.querySelector('.fav-btn').addEventListener('click', (e) => {
                 e.stopPropagation();
-                inventory[origIdx].favorite = !inventory[origIdx].favorite;
+                item.favorite = !item.favorite;
                 renderInventory();
                 saveGame();
             });
             if (!isFav) {
-                d.addEventListener('click', () => sellOne(origIdx, d, salePrice));
+                d.addEventListener('click', () => sellOne(item._id, d));
             }
             c.appendChild(d);
         });
+        appendInventoryPagination(c, entries.length, inventoryPage);
     }
 
-    function sellOne(origIdx, cardEl, salePrice) {
+    function sellOne(itemId, cardEl) {
         if (state.over || state.spinning) return;
-        if (inventory[origIdx] && inventory[origIdx].favorite) return;
+        const pendingKey = String(itemId);
+        const target = inventory.find(item => String(item._id) === pendingKey);
+        if (!target || target.favorite || pendingSaleIds.has(pendingKey)) return;
+        pendingSaleIds.add(pendingKey);
         cardEl.classList.add('selling');
+        cardEl.style.pointerEvents = 'none';
         playSound('money');
         createParticles(
             cardEl.getBoundingClientRect().left + cardEl.offsetWidth / 2,
@@ -7519,19 +7745,21 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             '#4ade80', 8
         );
         setTimeout(() => {
-            const soldId = inventory[origIdx] && inventory[origIdx]._id;
-            if (soldId) cleanMuseumSlot(soldId);
-            const _soldItem = inventory[origIdx];
-            const _fromChest = !!(_soldItem && _soldItem.source === 'chest');
-            const _saleAmt = Math.floor(salePrice * (_fromChest ? prestigeMult() : 1));
-            addBalance(_saleAmt);
-            state.earned = (state.earned||0) + _saleAmt;
+            if (state.over) { pendingSaleIds.delete(pendingKey); return; }
+            const currentIndex = inventory.findIndex(item => String(item._id) === pendingKey);
+            const soldItem = currentIndex >= 0 ? inventory[currentIndex] : null;
+            if (!soldItem || soldItem.favorite) { pendingSaleIds.delete(pendingKey); return; }
+            const originalPrice = priceValue(soldItem);
+            const payout = salePayout(soldItem);
+            cleanMuseumSlot(soldItem._id);
+            addBalance(payout);
+            addSaleEarnings(payout);
             state.sold = (state.sold||0) + 1;
             recordCollectorMissionAction('sell', 1);
-            addXP(Math.max(5, Math.floor(salePrice / 20000) * 10));
-            state.invValue -= inventory[origIdx].price;
-            if (state.invValue < 0) state.invValue = 0;
-            inventory.splice(origIdx, 1);
+            addXP(saleXpFor(originalPrice));
+            subtractInventoryValue(originalPrice);
+            inventory.splice(currentIndex, 1);
+            pendingSaleIds.delete(pendingKey);
             renderInventory();
             updateStats();
             checkAchievements();
@@ -7542,22 +7770,21 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
 
     function sellInventoryItems(items) {
         if (!items || !items.length || state.over || state.spinning) return;
-        const itemsToSell = [...new Set(items)].filter(item => inventory.includes(item) && !item.favorite);
+        const itemsToSell = [...new Set(items)].filter(item => inventory.includes(item) && !item.favorite && !pendingSaleIds.has(String(item._id)));
         if (!itemsToSell.length) return;
         playSound('money');
         createParticles(window.innerWidth/2, window.innerHeight/2, '#4ade80', 25);
-        const sellValue = itemsToSell.reduce((sum, item) => sum + (Number(item.price) || 0), 0);
+        const sellValue = itemsToSell.reduce((sum, item) => sum.plus(priceValue(item)), new TBCMoney(0));
+        const sellAmount = itemsToSell.reduce((sum, item) => sum.plus(salePayout(item)), new TBCMoney(0));
         itemsToSell.forEach(item => { if (item._id) cleanMuseumSlot(item._id); });
-        const _sellAmt = Math.floor(itemsToSell.reduce((sum, item) => sum + (Number(item.price)||0) * (item.source === 'chest' ? prestigeMult() : 1), 0));
-        addBalance(_sellAmt);
-        state.earned = (state.earned||0) + _sellAmt;
+        addBalance(sellAmount);
+        addSaleEarnings(sellAmount);
         state.sold = (state.sold||0) + itemsToSell.length;
         recordCollectorMissionAction('sell', itemsToSell.length);
-        addXP(Math.max(5, Math.floor(sellValue / 20000) * 10));
-        state.invValue -= sellValue;
-        if (state.invValue < 0) state.invValue = 0;
+        addXP(saleXpFor(sellValue));
+        subtractInventoryValue(sellValue);
         const soldItems = new Set(itemsToSell);
-        inventory = inventory.filter(item => !soldItems.has(item));
+        inventory = trackInventory(inventory.filter(item => !soldItems.has(item)));
         renderInventory();
         updateStats();
         checkAchievements();
@@ -7647,9 +7874,9 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         void bal.offsetWidth;
         bal.classList.add('bump');
         document.getElementById('statOpened').textContent = state.opened;
-        document.getElementById('statValue').textContent = Math.round(state.invValue).toLocaleString(tbcNumberLocale());
+        document.getElementById('statValue').textContent = formatMoney(state.invValue);
         document.getElementById('statSpent').textContent = Math.round(state.spent).toLocaleString(tbcNumberLocale());
-        document.getElementById('statBest').textContent = state.best > 0 ? Math.round(state.best).toLocaleString(tbcNumberLocale()) : '-';
+        document.getElementById('statBest').textContent = moneyValue(state.best).gt(0) ? formatMoney(state.best) : '-';
         document.getElementById('progressFill').style.width = `${Math.min(moneyValue(state.balance).div(WIN_GOAL).times(100).toNumber(), 100)}%`;
         if (balanceGreaterThan(state.maxBalance||0)) state.maxBalance = moneyValue(state.balance);
         if (typeof updateIdiotaRuletaBtn === 'function') updateIdiotaRuletaBtn();
@@ -7782,6 +8009,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             // ✅ FIX: clearSave PRIMERO para que el autosave de 15s no pueda re-guardar el estado
             clearSave();
             state.over = true;
+            TBC_TIMER_MANAGER.clearAllIntervals();
             tbcCrazyGameplayStop();
             const rec = getRecord();
             const newWins = rec.wins + 1;
@@ -7796,6 +8024,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             // ✅ FIX: clearSave PRIMERO para que el autosave de 15s no pueda re-guardar el estado
             clearSave();
             state.over = true;
+            TBC_TIMER_MANAGER.clearAllIntervals();
             tbcCrazyGameplayStop();
             const rec = getRecord();
             const newLosses = rec.losses + 1;
@@ -7980,7 +8209,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         document.getElementById('modalGlow').style.background = rar.color;
         document.getElementById('modalIcon').textContent = item.icon;
         document.getElementById('modalName').textContent = item.name;
-        document.getElementById('modalPrice').textContent = item.price.toLocaleString(tbcNumberLocale()) + ' $';
+        document.getElementById('modalPrice').textContent = formatMoney(item.price) + ' $';
         applyMutationBadge('modalMutation', item.mutation);
 
         const overlay = document.getElementById('modal');
@@ -8446,18 +8675,48 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         document.getElementById('statLosses').textContent = rec.losses;
     }
 
-    function saveGame() {
-        // ✅ FIX: No guardar nunca si la partida ha terminado (evita re-guardar estado de derrota/victoria)
-        if (state.over) return;
+    const SAVE_MAX_CHARS = 4500000;
+    let saveDirty = true;
+    let savePendingTimer = null;
+    let lastGoodSavedText = '';
+    let saveErrorNotice = null;
 
+    function showSaveErrorNotice(error) {
+        if (!document.body) return;
+        if (!saveErrorNotice || !saveErrorNotice.isConnected) {
+            saveErrorNotice = document.createElement('div');
+            saveErrorNotice.id = 'saveErrorNotice';
+            saveErrorNotice.setAttribute('role', 'alert');
+            saveErrorNotice.setAttribute('aria-live', 'assertive');
+            saveErrorNotice.style.cssText = 'position:fixed;z-index:12000;left:50%;bottom:18px;transform:translateX(-50%);width:min(92vw,620px);padding:13px 16px;border:1px solid rgba(248,113,113,.75);border-radius:12px;background:#450a0a;color:#fee2e2;font:700 13px/1.45 system-ui,sans-serif;box-shadow:0 12px 36px #0009;text-align:center;';
+            document.body.appendChild(saveErrorNotice);
+        }
+        const tooLarge = error && error.code === 'save-too-large';
+        const language = typeof tbcLanguage === 'string' ? tbcLanguage : 'es';
+        saveErrorNotice.textContent = tooLarge
+            ? language === 'en' ? '⚠️ Save is too large for browser storage. Export your game and remove some inventory items.'
+                : language === 'fr' ? '⚠️ La sauvegarde dépasse la capacité du navigateur. Exportez la partie et réduisez l’inventaire.'
+                    : '⚠️ La partida supera el espacio del navegador. Expórtala y reduce el inventario.'
+            : language === 'en' ? '⚠️ The game could not be saved. Your previous save was kept; export it before continuing.'
+                : language === 'fr' ? '⚠️ La partie n’a pas pu être sauvegardée. La dernière sauvegarde valide est conservée ; exportez-la.'
+                    : '⚠️ No se pudo guardar. Se conserva la última partida válida; expórtala antes de continuar.';
+    }
+
+    function clearSaveErrorNotice() {
+        if (saveErrorNotice && saveErrorNotice.isConnected) saveErrorNotice.remove();
+        saveErrorNotice = null;
+    }
+
+    function buildSaveData() {
+        if (state.over) return null;
         syncVitrinaFromInventory();
         const saveData = {
             state: {
                 balance: moneyValue(state.balance).toString(),
                 spent: state.spent,
-                invValue: state.invValue,
+                invValue: moneyValue(state.invValue||0).toString(),
                 opened: state.opened,
-                best: state.best,
+                best: moneyValue(state.best||0).toString(),
                 commonCount: state.commonCount,
                 miticoCount: state.miticoCount,
                 consecutiveMiticos: state.consecutiveMiticos,
@@ -8482,7 +8741,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
                 ownedPets: state.ownedPets,
                 equippedPet: state.equippedPet,
                 sold: state.sold,
-                earned: state.earned,
+                earned: moneyValue(state.earned||0).toString(),
                 crafted: state.crafted,
                 craftFailSafe: state.craftFailSafe||0,
                 maxBalance: moneyValue(state.maxBalance||0).toString(),
@@ -8517,11 +8776,55 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             currentKey: currentKey,
             savedAt: Date.now()
         };
+        return saveData;
+    }
+
+    function persistGameSave(force = false) {
+        if (state.over) return false;
+        if (!force && !saveDirty) return true;
         try {
-            localStorage.setItem(SAVE_KEY, JSON.stringify(saveData));
-        } catch(e) {}
-        persistExpeditionSnapshot();
-        persistDailyLoginState();
+            const saveData = buildSaveData();
+            if (!saveData) return false;
+            const serialized = JSON.stringify(saveData);
+            if (serialized.length > SAVE_MAX_CHARS) {
+                const error = new Error('Save exceeds the local storage safety limit.');
+                error.code = 'save-too-large';
+                throw error;
+            }
+            if (serialized !== lastGoodSavedText) {
+                localStorage.setItem(SAVE_KEY, serialized);
+                lastGoodSavedText = serialized;
+            }
+            saveDirty = false;
+            clearSaveErrorNotice();
+            persistExpeditionSnapshot();
+            persistDailyLoginState();
+            return true;
+        } catch (error) {
+            saveDirty = true;
+            showSaveErrorNotice(error);
+            console.warn('[Save] Guardado fallido:', error && error.code ? error.code : error && error.name ? error.name : 'storage-error');
+            persistExpeditionSnapshot();
+            return false;
+        }
+    }
+
+    function saveGame() {
+        if (state.over) return false;
+        saveDirty = true;
+        if (savePendingTimer) clearTimeout(savePendingTimer);
+        savePendingTimer = setTimeout(() => {
+            savePendingTimer = null;
+            persistGameSave(false);
+        }, 180);
+        return true;
+    }
+
+    function flushGameSave(force = false) {
+        if (savePendingTimer) clearTimeout(savePendingTimer);
+        savePendingTimer = null;
+        if (force) saveDirty = true;
+        return persistGameSave(force);
     }
 
     function loadGame() {
@@ -8539,6 +8842,8 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
                 return false;
             }
             const safeData = sanitizeImportedSave(data);
+            lastGoodSavedText = raw;
+            saveDirty = false;
             // Restaurar state
             Object.assign(state, safeData.state);
             restoreExpeditionSnapshot(safeData.savedAt);
@@ -8551,7 +8856,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
                 restoreDailyLoginState();
             }
             // Restaurar inventario
-            inventory = safeData.inventory;
+            inventory = trackInventory(safeData.inventory);
             // Restaurar logros
             safeData.achievements.forEach(saved => {
                 const a = achievements.find(x => x.id === saved.id);
@@ -8783,7 +9088,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
 
     // EXPORTAR PARTIDA
     function openExportModal() {
-        saveGame();
+        flushGameSave(true);
         const raw = localStorage.getItem(SAVE_KEY);
         if (!raw) { alert('No hay partida guardada todavía.'); return; }
         const code = btoa(unescape(encodeURIComponent(raw)));
@@ -8877,10 +9182,19 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         const name = sanitizeImportedText(item.name, 120);
         const icon = sanitizeImportedText(item.icon, 32);
         const price = item.price;
-        if (!name || !icon || typeof price !== 'number' || !Number.isFinite(price) ||
-            price < 0 || price > 1e100) {
+        if (!name || !icon || (typeof price !== 'number' && typeof price !== 'string') ||
+            (typeof price === 'string' && price.length > 400)) {
             throw new Error('Datos de objeto inválidos');
         }
+        let parsedPrice;
+        try { parsedPrice = new TBCMoney(price); }
+        catch (error) { throw new Error('Precio de objeto inválido'); }
+        if (!parsedPrice.isFinite() || parsedPrice.isNegative() || parsedPrice.gt('1e300')) {
+            throw new Error('Precio de objeto inválido');
+        }
+        const safePrice = typeof price === 'number' && Math.abs(price) <= Number.MAX_SAFE_INTEGER
+            ? price
+            : parsedPrice.toString();
         if (!Object.prototype.hasOwnProperty.call(rarities, item.rarity)) {
             throw new Error('Rareza de objeto inválida');
         }
@@ -8900,7 +9214,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             name,
             icon,
             rarity: item.rarity,
-            price,
+            price: safePrice,
             favorite: item.favorite === true,
             mutation: Object.prototype.hasOwnProperty.call(mutations, item.mutation) || item.mutation === 'none'
                 ? item.mutation
@@ -8962,11 +9276,11 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             'collectorPotionEnds', 'vitrinaBuffEnds', 'anunciosEspanaSpins', 'qolSettings', 'chestRarityStats', 'dailyLogin', 'blackjackRound', 'expeditions', 'contracts', 'themeRewardsClaimed', 'collectorReputation', 'campaign77'
         ]);
         const numericStateKeys = new Set([
-            'balance', 'spent', 'invValue', 'opened', 'best', 'commonCount', 'miticoCount',
+            'spent', 'opened', 'commonCount', 'miticoCount',
             'consecutiveMiticos', 'timeInGame', 'coinWinStreak', 'coinLoseStreak', 'ruletaCharges',
             'miticosForRuleta', 'superRuletaCharges', 'miticosForSuperRuleta', 'hyperRuletaCharges',
             'superSpinsForHyper', 'auctionWins', 'universalCount', 'potionsBought', 'pityCount',
-            'silenceCharges', 'prestige', 'sold', 'earned', 'crafted', 'craftFailSafe', 'maxBalance', 'pokerPlayed', 'anunciosEspanaSpins',
+            'silenceCharges', 'prestige', 'sold', 'crafted', 'craftFailSafe', 'pokerPlayed', 'anunciosEspanaSpins',
             'pokerWon', 'pokerProfit', 'pokerMaxWin', 'playTime', 'xp', 'level', 'skillPoints', 'collectorReputation'
         ]);
         const booleanStateKeys = new Set(['lastWasmitico', 'gotSuerteMax']);
@@ -8975,23 +9289,65 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             'collectorPotionEnds', 'vitrinaBuffEnds', 'qolSettings', 'chestRarityStats', 'dailyLogin', 'prestigeUpgrades', 'expeditions', 'contracts'
         ]);
         const safeState = {};
+        const sanitizeCounters = (source, allowedKeys, maxValue = Number.MAX_SAFE_INTEGER) => {
+            if (!isPlainObject(source)) throw new Error('Estadísticas anidadas inválidas');
+            const clean = {};
+            allowedKeys.forEach(key => {
+                const rawCount = source[key];
+                if (rawCount === undefined) return;
+                const count = Number(rawCount);
+                if (!Number.isSafeInteger(count) || count < 0 || count > maxValue) return;
+                clean[key] = count;
+            });
+            return clean;
+        };
+        const sanitizeContracts = value => {
+            if (!isPlainObject(value)) throw new Error('Encargos inválidos');
+            const completed = Math.max(0, Math.min(1000000000, Math.floor(Number(value.completed) || 0)));
+            const refreshAt = Number.isSafeInteger(Number(value.refreshAt)) && Number(value.refreshAt) >= 0
+                ? Number(value.refreshAt)
+                : 0;
+            let active = null;
+            if (isPlainObject(value.active)) {
+                const boxKey = typeof value.active.boxKey === 'string' ? value.active.boxKey : '';
+                const box = boxes[boxKey];
+                const official = box && Array.isArray(box.items)
+                    ? box.items.find(item => item.name === value.active.name && item.rarity === value.active.rarity)
+                    : null;
+                const createdAt = Number(value.active.createdAt);
+                const expiresAt = Number(value.active.expiresAt);
+                if (official && Number.isSafeInteger(createdAt) && Number.isSafeInteger(expiresAt) &&
+                    expiresAt > createdAt && expiresAt <= createdAt + 7 * 24 * 60 * 60 * 1000) {
+                    active = {
+                        id: sanitizeImportedText(value.active.id, 80) || `c${createdAt}`,
+                        name: official.name,
+                        icon: official.icon || '📦',
+                        rarity: official.rarity,
+                        boxKey,
+                        createdAt,
+                        expiresAt
+                    };
+                }
+            }
+            return { active, completed, refreshAt };
+        };
 
         for (const [key, value] of Object.entries(data.state)) {
             if (!allowedStateKeys.has(key)) continue;
-            if (numericStateKeys.has(key)) {
-                if (key === 'balance' || key === 'maxBalance') {
-                    if ((typeof value !== 'number' && typeof value !== 'string') || String(value).length > 400) {
-                        throw new Error(`Valor inválido: ${key}`);
-                    }
-                    let parsedMoney;
-                    try { parsedMoney = new TBCMoney(value); }
-                    catch (error) { throw new Error(`Valor inválido: ${key}`); }
-                    if (!parsedMoney.isFinite() || parsedMoney.isNegative() || parsedMoney.gt('1e300')) {
-                        throw new Error(`Valor inválido: ${key}`);
-                    }
-                    safeState[key] = parsedMoney.toString();
-                    continue;
+            if (['balance','maxBalance','invValue','best','earned'].includes(key)) {
+                if ((typeof value !== 'number' && typeof value !== 'string') || String(value).length > 400) {
+                    throw new Error(`Valor inválido: ${key}`);
                 }
+                let parsedMoney;
+                try { parsedMoney = new TBCMoney(value); }
+                catch (error) { throw new Error(`Valor inválido: ${key}`); }
+                if (!parsedMoney.isFinite() || parsedMoney.isNegative() || parsedMoney.gt('1e300')) {
+                    throw new Error(`Valor inválido: ${key}`);
+                }
+                safeState[key] = parsedMoney.toString();
+                continue;
+            }
+            if (numericStateKeys.has(key)) {
                 if (typeof value !== 'number' || !Number.isFinite(value) ||
                     Math.abs(value) > 1e100) {
                     throw new Error(`Valor inválido: ${key}`);
@@ -9012,6 +9368,38 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             } else if (key === 'themeRewardsClaimed') {
                 if (!Array.isArray(value) || value.length > 100 || value.some(x => typeof x !== 'string' || x.length > 40)) throw new Error('Recompensas temáticas inválidas');
                 safeState[key] = [...new Set(value)];
+            } else if (key === 'ownedPets') {
+                if (!Array.isArray(value) || value.length > 100 || value.some(pet => typeof pet !== 'string')) {
+                    throw new Error('Lista de mascotas inválida');
+                }
+                const knownPets = new Set(PETS_DATA.map(pet => pet.id));
+                safeState.ownedPets = [...new Set(value.filter(pet => knownPets.has(pet)))];
+            } else if (key === 'collectorSkillLevels') {
+                if (!isPlainObject(value)) throw new Error('Niveles de habilidades inválidos');
+                safeState.collectorSkillLevels = Object.fromEntries(Object.entries(value)
+                    .filter(([id]) => Object.prototype.hasOwnProperty.call(COLLECTOR_SKILLS, id))
+                    .map(([id, level]) => [id, Math.max(0, Math.min(COLLECTOR_SKILLS[id].maxLevel, Math.floor(Number(level) || 0)))]));
+            } else if (key === 'collectorPotionEnds') {
+                if (!isPlainObject(value)) throw new Error('Temporizadores de pociones inválidos');
+                const latestAllowed = Date.now() + 365 * 24 * 60 * 60 * 1000;
+                safeState.collectorPotionEnds = Object.fromEntries(Object.entries(value)
+                    .filter(([type, endAt]) => Object.prototype.hasOwnProperty.call(TIMED_POTION_DURATIONS, type) &&
+                        Number.isSafeInteger(Number(endAt)) && Number(endAt) >= 0 && Number(endAt) <= latestAllowed)
+                    .map(([type, endAt]) => [type, Number(endAt)]));
+            } else if (key === 'chestRarityStats') {
+                if (!isPlainObject(value)) throw new Error('Estadísticas de cofres inválidas');
+                const stats = {};
+                Object.keys(boxes).forEach(boxKey => {
+                    if (value[boxKey] === undefined) return;
+                    stats[boxKey] = sanitizeCounters(value[boxKey], Object.keys(rarities), 1000000000);
+                });
+                safeState.chestRarityStats = stats;
+            } else if (key === 'expeditions') {
+                const normalized = normalizeExpeditionSave(value);
+                if (!normalized) throw new Error('Expediciones inválidas');
+                safeState.expeditions = normalized;
+            } else if (key === 'contracts') {
+                safeState.contracts = sanitizeContracts(value);
             } else if (key === 'campaign77') {
                 if (!isPlainObject(value)) throw new Error('Progreso de campaña inválido');
                 const chapterIds = new Set(['chapter1','chapter2','chapter3']);
@@ -9024,15 +9412,15 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
                     : [];
                 safeState.campaign77 = { claimedChapters: chapters, themeClaims, finalWon: value.finalWon === true };
             } else if (objectStateKeys.has(key)) {
-                if (key === 'ownedPets') {
-                    if (!Array.isArray(value) || value.some(pet => typeof pet !== 'string')) {
-                        throw new Error('Lista de mascotas inválida');
-                    }
-                } else if (value !== null && !isPlainObject(value)) {
+                if (value !== null && !isPlainObject(value)) {
                     throw new Error(`Objeto inválido: ${key}`);
                 }
                 safeState[key] = sanitizeImportedJson(value);
             }
+        }
+
+        if (safeState.equippedPet && !(safeState.ownedPets || []).includes(safeState.equippedPet)) {
+            safeState.equippedPet = null;
         }
 
         if (safeState.prestigeUpgrades !== undefined) {
@@ -9105,7 +9493,11 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             }
             const data = JSON.parse(jsonStr);
             const safeSave = sanitizeImportedSave(data);
-            localStorage.setItem(SAVE_KEY, JSON.stringify(safeSave));
+            const importedSerialized = JSON.stringify(safeSave);
+            if (importedSerialized.length > SAVE_MAX_CHARS) throw new Error('La partida importada supera el límite de almacenamiento.');
+            localStorage.setItem(SAVE_KEY, importedSerialized);
+            lastGoodSavedText = importedSerialized;
+            saveDirty = false;
             persistExpeditionSnapshot(normalizeExpeditionSave(safeSave.state.expeditions) || { active:[], completed:0 });
             if (Object.prototype.hasOwnProperty.call(safeSave.state, 'dailyLogin')) {
                 persistDailyLoginState(safeSave.state.dailyLogin);
@@ -9121,6 +9513,11 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
 
 
     function clearSave() {
+        if (savePendingTimer) clearTimeout(savePendingTimer);
+        savePendingTimer = null;
+        saveDirty = false;
+        lastGoodSavedText = '';
+        clearSaveErrorNotice();
         try { localStorage.removeItem(SAVE_KEY); } catch(e) {}
         try { localStorage.removeItem(EXPEDITIONS_SAVE_KEY); } catch(e) {}
     }
@@ -10232,17 +10629,17 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         initMusic();
         initAchievements();
         // Contador de tiempo en juego
-        setInterval(() => {
+        TBC_TIMER_MANAGER.setUniqueInterval('play-time', () => {
             if (!state.over) {
                 state.timeInGame++;
                 checkAchievements();
             }
         }, 1000);
 
-        // Guardar cada 15 segundos automáticamente
-        setInterval(saveGame, 15000);
+        // Guardado de seguridad cada minuto; los cambios normales se guardan agrupados.
+        TBC_TIMER_MANAGER.setUniqueInterval('save-safety', () => flushGameSave(true), 60000);
         // Detectar el cambio de día incluso si el juego permanece abierto.
-        setInterval(() => checkDailyLoginStatus(true), 60000);
+        TBC_TIMER_MANAGER.setUniqueInterval('daily-login', () => checkDailyLoginStatus(true), 60000);
         startCollectorBridge();
     }
 
@@ -11161,7 +11558,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             d.className = 'ruleta-card';
             d.style.minWidth = cardW + 'px';
             d.style.width = cardW + 'px';
-            d.innerHTML = `<div class="r-icon">${item.icon}</div><div class="r-name">${item.name}</div><div class="r-price">${item.price.toLocaleString(tbcNumberLocale())} $</div>`;
+            d.innerHTML = `<div class="r-icon">${item.icon}</div><div class="r-name">${item.name}</div><div class="r-price">${formatMoney(item.price)} $</div>`;
             reel.appendChild(d);
         }
         reel.style.transition = 'none';
@@ -11225,8 +11622,8 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             const wonItem = { ...winner, price: finalPrice, favorite: false, mutation: mutationR.id };
             inventory.push(wonItem);
         registerVitrinaItem(wonItem);
-            state.invValue += wonItem.price;
-            if (wonItem.price > state.best) state.best = wonItem.price;
+            addInventoryValue(wonItem.price);
+            updateBestItemPrice(wonItem.price);
             if (mutationR.id === 'universal') state.universalCount++;
             state.miticoCount++;
             state.consecutiveMiticos = state.lastWasmitico ? state.consecutiveMiticos + 1 : 1;
@@ -11244,7 +11641,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     function showRuletaModal(item) {
         document.getElementById('ruletaModalIcon').textContent = item.icon;
         document.getElementById('ruletaModalName').textContent = item.name;
-        document.getElementById('ruletaModalPrice').textContent = item.price.toLocaleString(tbcNumberLocale()) + ' $';
+        document.getElementById('ruletaModalPrice').textContent = formatMoney(item.price) + ' $';
         applyMutationBadge('ruletaModalMutation', item.mutation);
         const overlay = document.getElementById('ruletaModal');
         const box = document.getElementById('ruletaModalBox');
@@ -11396,8 +11793,8 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             const wonItem = { ...winner, rarity:'mitico', price: finalPrice, favorite: false, mutation: mutationSR.id, source:'super' };
             inventory.push(wonItem);
         registerVitrinaItem(wonItem);
-            state.invValue += wonItem.price;
-            if (wonItem.price > state.best) state.best = wonItem.price;
+            addInventoryValue(wonItem.price);
+            updateBestItemPrice(wonItem.price);
             if (mutationSR.id === 'universal') state.universalCount++;
             renderInventory();
             updateStats();
@@ -11413,7 +11810,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         document.getElementById('superRuletaModalIcon').textContent = item.icon;
         document.getElementById('superRuletaModalName').textContent = item.name;
         applyMutationBadge('superRuletaModalMutation', item.mutation);
-        document.getElementById('superRuletaModalPrice').textContent = item.price.toLocaleString(tbcNumberLocale()) + ' $';
+        document.getElementById('superRuletaModalPrice').textContent = formatMoney(item.price) + ' $';
         const overlay = document.getElementById('superRuletaModal');
         const box = document.getElementById('superRuletaModalBox');
         overlay.classList.add('show');
@@ -11553,8 +11950,8 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             const wonItem = { ...winner, rarity:'mitico', price: finalPrice, favorite: false, mutation: mutationHR.id, source:'hyper' };
             inventory.push(wonItem);
         registerVitrinaItem(wonItem);
-            state.invValue += wonItem.price;
-            if (wonItem.price > state.best) state.best = wonItem.price;
+            addInventoryValue(wonItem.price);
+            updateBestItemPrice(wonItem.price);
             if (mutationHR.id === 'universal') state.universalCount++;
             renderInventory();
             updateStats();
@@ -11570,7 +11967,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         document.getElementById('hyperRuletaModalIcon').textContent = item.icon;
         document.getElementById('hyperRuletaModalName').textContent = item.name;
         applyMutationBadge('hyperRuletaModalMutation', item.mutation);
-        document.getElementById('hyperRuletaModalPrice').textContent = item.price.toLocaleString(tbcNumberLocale()) + ' $';
+        document.getElementById('hyperRuletaModalPrice').textContent = formatMoney(item.price) + ' $';
         const overlay = document.getElementById('hyperRuletaModal');
         const box = document.getElementById('hyperRuletaModalBox');
         overlay.classList.add('show');
@@ -11717,8 +12114,8 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             const wonItem = { ...winner, rarity:'mitico', price: finalPrice, favorite: false, mutation: mut.id, source:'idiota' };
             inventory.push(wonItem);
         registerVitrinaItem(wonItem);
-            state.invValue += wonItem.price;
-            if (wonItem.price > state.best) state.best = wonItem.price;
+            addInventoryValue(wonItem.price);
+            updateBestItemPrice(wonItem.price);
             if (mut.id === 'universal') state.universalCount++;
             renderInventory();
             updateStats();
@@ -11735,7 +12132,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         document.getElementById('idiotaRuletaModalIcon').textContent = item.icon;
         document.getElementById('idiotaRuletaModalName').textContent = item.name;
         applyMutationBadge('idiotaRuletaModalMutation', item.mutation);
-        document.getElementById('idiotaRuletaModalPrice').textContent = item.price.toLocaleString(tbcNumberLocale()) + ' $';
+        document.getElementById('idiotaRuletaModalPrice').textContent = formatMoney(item.price) + ' $';
         const overlay = document.getElementById('idiotaRuletaModal');
         const box = document.getElementById('idiotaRuletaModalBox');
         overlay.classList.add('show');
@@ -11809,7 +12206,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             card.style.setProperty('--aes-accent', item.accent);
             card.style.setProperty('--aes-glow', item.glow);
             card.style.setProperty('--aes-card-bg', item.cardBg);
-            card.innerHTML = `<div class="aes-icon">${item.icon}</div><div class="aes-name">${item.name}</div><div class="aes-price">${item.price.toLocaleString(tbcNumberLocale())} €</div>`;
+            card.innerHTML = `<div class="aes-icon">${item.icon}</div><div class="aes-name">${item.name}</div><div class="aes-price">${formatMoney(item.price)} €</div>`;
             card._item = item;
             reel.appendChild(card);
         }
@@ -11875,8 +12272,8 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             state.anunciosEspanaSpins = (Number(state.anunciosEspanaSpins) || 0) + 1;
             inventory.push(wonItem);
         registerVitrinaItem(wonItem);
-            state.invValue += wonItem.price;
-            if (wonItem.price > state.best) state.best = wonItem.price;
+            addInventoryValue(wonItem.price);
+            updateBestItemPrice(wonItem.price);
             renderInventory();
             updateStats();
             checkAchievements();
@@ -11896,7 +12293,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         box.style.setProperty('--aes-glow', item.glow);
         document.getElementById('anunciosEspanaRuletaModalIcon').textContent = item.icon;
         document.getElementById('anunciosEspanaRuletaModalName').textContent = item.name;
-        document.getElementById('anunciosEspanaRuletaModalPrice').textContent = `${item.price.toLocaleString(tbcNumberLocale())} €`;
+        document.getElementById('anunciosEspanaRuletaModalPrice').textContent = `${formatMoney(item.price)} €`;
         overlay.classList.add('show');
         setTimeout(() => box.classList.add('open'), 10);
         confetti({ particleCount:420, spread:160, colors:[item.accent,'#ef4444','#fbbf24','#fff1b8','#ffffff'] });
@@ -11984,7 +12381,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             card.innerHTML = `
                 <div class="cr-icon">${item.icon}</div>
                 <div class="cr-name">${item.name}</div>
-                <div class="cr-price">${item.price.toLocaleString(tbcNumberLocale())} $</div>
+                <div class="cr-price">${formatMoney(item.price)} $</div>
                 <div class="cr-odds">${(getCeraveItemOdds(item) * 100).toLocaleString(tbcNumberLocale(), {maximumFractionDigits:2})}%</div>
             `;
             card._item = item;
@@ -12071,8 +12468,8 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             };
             inventory.push(wonItem);
         registerVitrinaItem(wonItem);
-            state.invValue += wonItem.price;
-            if (wonItem.price > state.best) state.best = wonItem.price;
+            addInventoryValue(wonItem.price);
+            updateBestItemPrice(wonItem.price);
             renderInventory();
             updateStats();
             checkAchievements();
@@ -12089,7 +12486,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         const box = document.getElementById('ceraveRuletaModalBox');
         document.getElementById('ceraveRuletaModalIcon').textContent = item.icon;
         document.getElementById('ceraveRuletaModalName').textContent = item.name;
-        document.getElementById('ceraveRuletaModalPrice').textContent = `${item.price.toLocaleString(tbcNumberLocale())} $`;
+        document.getElementById('ceraveRuletaModalPrice').textContent = `${formatMoney(item.price)} $`;
         overlay.classList.add('show');
         setTimeout(() => box.classList.add('open'), 10);
         confetti({particleCount:360,spread:150,colors:['#22d3ee','#a5f3fc','#ffffff','#67e8f9']});
@@ -12658,8 +13055,8 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             const wonItem = { ...item, price: finalPrice, favorite: false, mutation: mut.id };
             inventory.push(wonItem);
         registerVitrinaItem(wonItem);
-            state.invValue += finalPrice;
-            if (finalPrice > state.best) state.best = finalPrice;
+            addInventoryValue(finalPrice);
+            updateBestItemPrice(finalPrice);
             state.opened++;
             if (mut.id === 'universal') state.universalCount++;
             state.auctionWins++;
@@ -12669,7 +13066,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             // Note: player already paid playerBid above; state.spent tracks it
             state.spent += playerBid;
 
-            addBattleLog(`🏆 ¡GANASTE! Pagaste ${playerBid.toLocaleString(tbcNumberLocale())} $ · Valor real: ${item.price.toLocaleString(tbcNumberLocale())} $`, 'win');
+            addBattleLog(`🏆 ¡GANASTE! Pagaste ${playerBid.toLocaleString(tbcNumberLocale())} $ · Valor real: ${formatMoney(item.price)} $`, 'win');
 
             renderInventory();
             updateStats();
@@ -12810,7 +13207,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         const prestigeUpgrades = {merchant:0,museum:0,luck:0,xp:0,...(state.prestigeUpgrades||{})};
         // Vitrina vive en una clave independiente de localStorage y permanece intacta.
         state = { balance:new TBCMoney(2000), spent:0, invValue:0, opened:0, best:0, spinning:false, over:false, items:[], commonCount:0, miticoCount:0, consecutiveMiticos:0, lastWasmitico:false, timeInGame:0, gotSuerteMax:false, coinWinStreak:0, coinLoseStreak:0, ruletaCharges:0, miticosForRuleta:0, superRuletaCharges:0, miticosForSuperRuleta:0, hyperRuletaCharges:0, superSpinsForHyper:0, auctionWins:0, universalCount:0, potionsBought:0, pityCount:0, silenceCharges:0, prestige, prestigeUpgrades, ownedPets:pets, equippedPet, sold:0, earned:0, crafted:0, craftFailSafe:0, maxBalance:new TBCMoney(2000), pokerPlayed:0, pokerWon:0, pokerProfit:0, pokerMaxWin:0, sessionStart:Date.now(), playTime:0, loan:null, xp:0, level:1, skillPoints:0, blackMarket:null, collectorSkillLevels:{}, collectorMissionProgress:null, collectorPotionEnds:{}, qolSettings:{musicVolume:100,effectsVolume:100,parasitesEnabled:true,screenShakeEnabled:true}, chestRarityStats:{}, vitrinaBuffEnds:{}, anunciosEspanaSpins:0 };
-        inventory = [];
+        inventory = trackInventory([]);
         saveGame();
         location.reload();
     }
@@ -12981,7 +13378,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             d.innerHTML = `
                 <div class="craft-inv-icon"></div>
                 <div class="craft-inv-name"></div>
-                <div class="craft-inv-price">${item.price.toLocaleString(tbcNumberLocale())}$</div>
+                <div class="craft-inv-price">${formatMoney(item.price)}$</div>
                 <div class="craft-inv-dot" style="background:${color}"></div>`;
             d.querySelector('.craft-inv-icon').textContent = item.icon;
             d.querySelector('.craft-inv-name').textContent = item.name;
@@ -13109,7 +13506,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
 
         // Remove crafted items (high index first to avoid shift)
         [...craftSlots].sort((a, b) => b - a).forEach(idx => {
-            if (inventory[idx]) state.invValue -= inventory[idx].price;
+            if (inventory[idx]) subtractInventoryValue(inventory[idx].price);
             inventory.splice(idx, 1);
         });
         craftSlots = [];
@@ -13150,8 +13547,8 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         if (result) {
             inventory.push(result);
         registerVitrinaItem(result);
-            state.invValue += result.price;
-            if (result.price > state.best) state.best = result.price;
+            addInventoryValue(result.price);
+            updateBestItemPrice(result.price);
             state.crafted = (state.crafted||0) + 1;
             recordCollectorMissionAction('craft');
             updateStats(); renderInventory(); saveGame();
@@ -13180,7 +13577,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             rar.style.background = info.color + '22';
             rar.style.color      = info.color;
             rar.style.border     = `1px solid ${info.color}44`;
-            document.getElementById('craftResPrice').textContent    = `+${item.price.toLocaleString(tbcNumberLocale())}$`;
+            document.getElementById('craftResPrice').textContent    = `+${formatMoney(item.price)}$`;
             document.getElementById('craftResMutation').textContent = item.mutation ? `Mutación: ${item.mutation}` : '';
         }
         modal.classList.add('open');
@@ -13349,7 +13746,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
                     <div style="width:100%;display:flex;flex-direction:column;align-items:center;gap:2px;border-top:2px solid ${col};padding-top:5px;">
                         <div class="museo-spot-icon"></div>
                         <div class="museo-spot-name"></div>
-                        <div class="museo-spot-price">${item.price.toLocaleString(tbcNumberLocale())} $</div>
+                        <div class="museo-spot-price">${formatMoney(item.price)} $</div>
                     </div>
                     <div class="museo-spot-remove">✕ RETIRAR</div>
                 `;
@@ -13383,7 +13780,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
                     <div class="museo-inv-icon"></div>
                     <div class="museo-inv-info">
                         <div class="museo-inv-name"></div>
-                        <div class="museo-inv-price">${item.price.toLocaleString(tbcNumberLocale())} $</div>
+                        <div class="museo-inv-price">${formatMoney(item.price)} $</div>
                     </div>
                 `;
                 card.querySelector('.museo-inv-icon').textContent = item.icon;
@@ -14177,7 +14574,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             name.textContent = item.name;
             const price = document.createElement('div');
             price.className = 'bm-item-price';
-            price.append(document.createTextNode(`${item.price.toLocaleString(tbcNumberLocale())} $ · Recibirás: `));
+            price.append(document.createTextNode(`${formatMoney(item.price)} $ · Recibirás: `));
             const mystery = document.createElement('span');
             mystery.style.color = '#a855f7';
             mystery.textContent = '❓❓❓';
@@ -14204,7 +14601,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
 
         const traded = inventory[idx];
         inventory.splice(idx, 1);
-        state.invValue = Math.max(0, state.invValue - traded.price);
+        subtractInventoryValue(traded.price);
 
         const allMythics = getAllMythics();
         const pool = allMythics.filter(m => m.name !== itemName);
@@ -14212,7 +14609,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         const newItem = { ...received, favorite: false, mutation: 'none', _id: Date.now() + Math.random() };
         inventory.push(newItem);
         registerVitrinaItem(newItem);
-        state.invValue += newItem.price;
+        addInventoryValue(newItem.price);
         addXP(150);
 
         // Mystery reveal
@@ -14233,7 +14630,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
                     <div style="font-size:9px;font-weight:700;letter-spacing:3px;color:#7c3aed;margin-bottom:6px;">¡HAS RECIBIDO!</div>
                     <div style="font-size:60px;margin:4px 0;">${newItem.icon}</div>
                     <div style="font-family:'Bebas Neue',sans-serif;font-size:24px;letter-spacing:3px;color:#fbbf24;">${newItem.name}</div>
-                    <div style="font-size:12px;font-weight:700;color:#e2e8f0;margin-top:4px;">${newItem.price.toLocaleString(tbcNumberLocale())} $</div>
+                    <div style="font-size:12px;font-weight:700;color:#e2e8f0;margin-top:4px;">${formatMoney(newItem.price)} $</div>
                     <div style="font-size:11px;font-weight:700;margin-top:2px;color:${diffColor};">${diffStr} respecto a lo entregado</div>
                 </div>
                 <div style="text-align:center;">
@@ -14513,6 +14910,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             if (!state.over) {
                 clearSave();
                 state.over = true;
+                TBC_TIMER_MANAGER.clearAllIntervals();
                 tbcCrazyGameplayStop();
                 const rec = getRecord();
                 saveRecord(rec.wins, rec.losses + 1);
@@ -14537,6 +14935,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             if (!state.over) {
                 clearSave();
                 state.over = true;
+                TBC_TIMER_MANAGER.clearAllIntervals();
                 tbcCrazyGameplayStop();
                 const rec = getRecord();
                 saveRecord(rec.wins, rec.losses + 1);
@@ -16021,8 +16420,8 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         const addRewardItem76 = item => {
             if(!item)return false;
             const reward={...item,price:Number(item.price)||0,favorite:false,mutation:'normal',_id:Date.now()+Math.floor(Math.random()*999999)};
-            inventory.push(reward); state.invValue=(Number(state.invValue)||0)+reward.price;
-            if(reward.price>(state.best||0))state.best=reward.price;
+            inventory.push(reward); addInventoryValue(reward.price);
+            updateBestItemPrice(reward.price);
             registerVitrinaItem(reward); renderInventory(); updateStats(); checkAchievements(); saveGame();
             return reward;
         };
@@ -16223,8 +16622,8 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         function deliverContract76(){
             const c=state.contracts.active;if(!c)return;
             const item=inventory.find(x=>x.name===c.name&&!x.favorite);if(!item)return;
-            inventory=inventory.filter(x=>x!==item);if(item._id)cleanMuseumSlot(item._id);
-            state.invValue=Math.max(0,(Number(state.invValue)||0)-(Number(item.price)||0));
+            inventory=trackInventory(inventory.filter(x=>x!==item));if(item._id)cleanMuseumSlot(item._id);
+            subtractInventoryValue(item.price);
             state.contracts.active=null;state.contracts.completed=(state.contracts.completed||0)+1;
             state.collectorReputation+=10;addXP(Math.max(250,Math.floor((Number(item.price)||0)/50000)));
             renderInventory();updateStats();saveGame();ensureContract76();render76();
@@ -16315,7 +16714,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         // Actualizar las pantallas de progreso cuando se descubre un objeto.
         const previousUpdateVitrinaUI=updateVitrinaUI;
         updateVitrinaUI=function(){previousUpdateVitrinaUI();const active=document.querySelector('.tbc76-tab.is-active')?.dataset.tab;if(modal.classList.contains('open')&&(active==='collections'||active==='guild'))render76();};
-        const saveOnExit76=()=>{try{saveGame();}catch(e){}};
+        const saveOnExit76=()=>{try{flushGameSave(true);}catch(e){}};
         document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveOnExit76();});
         window.addEventListener('pagehide',saveOnExit76);
         window.addEventListener('beforeunload',saveOnExit76);
