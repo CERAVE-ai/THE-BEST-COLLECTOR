@@ -3966,7 +3966,7 @@
 /* UPDATE 74 · QUALITY OVERHAUL */
 button,input,select{font:inherit}button{-webkit-tap-highlight-color:transparent}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid rgba(125,211,252,.9)!important;outline-offset:3px!important}
-.v74-showcase-tools{display:grid;grid-template-columns:minmax(180px,1.6fr) repeat(2,minmax(135px,1fr));gap:9px;margin:14px 0 12px}
+.v74-showcase-tools{display:grid;grid-template-columns:minmax(180px,1.6fr) repeat(3,minmax(135px,1fr));gap:9px;margin:14px 0 12px}
 .v74-showcase-tools input,.v74-showcase-tools select{width:100%;min-width:0;padding:11px 12px;border:1px solid #475569;border-radius:10px;background:#111c30;color:#f8fafc;font-size:12px}
 .v74-search-wrap{display:flex;align-items:center;gap:8px;padding-left:12px;border:1px solid #475569;border-radius:10px;background:#111c30;color:#94a3b8}
 .v74-search-wrap span{font-size:20px;line-height:1}.v74-search-wrap input{border:0;background:transparent;outline:0!important;box-shadow:none!important;padding-left:0}
@@ -3974,6 +3974,13 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .v74-showcase-progress-top{display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:11px;color:#cbd5e1;margin-bottom:8px}.v74-showcase-progress-top b{color:#fbbf24;font-variant-numeric:tabular-nums}
 .v74-showcase-track{height:8px;border-radius:99px;background:#020617;overflow:hidden}.v74-showcase-track span{display:block;width:0;height:100%;border-radius:inherit;background:linear-gradient(90deg,#22c55e,#a3e635,#fbbf24);transition:width .35s ease}
 .v74-empty-state{padding:28px 12px;text-align:center;color:#94a3b8;border:1px dashed #475569;border-radius:12px;font-size:12px}
+.v76-mutation-challenge{padding:20px;border:1px solid rgba(168,85,247,.42);border-radius:16px;background:linear-gradient(145deg,rgba(46,16,101,.42),rgba(15,23,42,.96));}
+.v76-mutation-challenge h3{margin:0;color:#e9d5ff;font-size:20px}.v76-mutation-challenge p{color:#cbd5e1;font-size:13px;line-height:1.55}
+.v76-mutation-track{height:10px;border-radius:99px;background:#020617;overflow:hidden;margin:10px 0 6px}.v76-mutation-track span{display:block;height:100%;background:linear-gradient(90deg,#7c3aed,#e879f9);border-radius:inherit;transition:width .3s}
+.v76-mutation-milestones{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:9px;margin-top:16px}
+.v76-mutation-milestone{padding:12px;border:1px solid #475569;border-radius:12px;background:rgba(15,23,42,.8);color:#cbd5e1;font-size:11px}
+.v76-mutation-milestone.is-unlocked{border-color:#a78bfa;background:rgba(109,40,217,.2);color:#f5f3ff}
+.v76-mutation-master{margin-top:14px;padding:14px;border:1px solid #fbbf24;border-radius:12px;background:linear-gradient(120deg,rgba(120,53,15,.35),rgba(88,28,135,.28));color:#fde68a;font-weight:900;text-align:center;letter-spacing:.05em}
 #vitrinaModal .vitrina-card{position:relative;isolation:isolate}#vitrinaModal .vitrina-card::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .2s;background:linear-gradient(135deg,rgba(255,255,255,.09),transparent 55%);z-index:-1}#vitrinaModal .vitrina-card:hover::after{opacity:1}
 #vitrinaModal .v74-card-rarity{font-size:9px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}#vitrinaModal .v74-card-price{font-size:10px;color:#4ade80;font-weight:800;font-variant-numeric:tabular-nums}#vitrinaModal .vitrina-card.is-unknown .v74-card-rarity,#vitrinaModal .vitrina-card.is-unknown .v74-card-price{opacity:.35}
 .v74-reveal-context{display:inline-flex;align-items:center;justify-content:center;margin:-5px auto 12px;padding:5px 10px;border:1px solid rgba(148,163,184,.28);border-radius:99px;background:rgba(15,23,42,.7);color:#cbd5e1;font-size:9px;font-weight:900;letter-spacing:.15em}
@@ -4002,6 +4009,21 @@ button:disabled{cursor:not-allowed;filter:saturate(.55);opacity:.62}
 #vitrinaModal .v75-theme-heading{display:flex;align-items:center;gap:12px;margin:4px 0 12px;padding:12px;border:1px solid #334155;border-radius:12px;background:#111827}
 #vitrinaModal .v75-theme-heading-icon{font-size:30px}
 #vitrinaModal .v75-theme-heading small{display:block;color:#94a3b8;margin-top:3px}
+@media(max-height:650px){
+  #splashScreen{overflow-y:auto;padding:6px 12px}
+  .splash-icon{font-size:52px;margin-bottom:8px}
+  #splashScreen .splash-news{margin-bottom:8px!important;padding:5px 9px!important}
+  #splashScreen #splashNewsTitle{font-size:14px!important;letter-spacing:1px!important;margin-bottom:4px!important}
+  #splashScreen .splash-news-body{font-size:11px!important;line-height:1.15!important}
+  .splash-title{font-size:clamp(36px,10vw,60px);letter-spacing:4px}
+  .splash-subtitle{font-size:10px;letter-spacing:3px;margin-bottom:14px}
+  .language-picker{margin-bottom:10px;gap:5px}
+  .language-option{padding:7px 10px;font-size:12px}
+  .splash-play-btn{font-size:22px;letter-spacing:5px;padding:14px 48px}
+  .splash-by{margin-top:12px;font-size:9px}
+  .splash-update-line{font-size:12px!important;letter-spacing:1px!important;margin-top:5px!important}
+  .splash-version-line{font-size:12px!important;letter-spacing:1px!important;margin-top:5px!important}
+}
 @media(prefers-reduced-motion:reduce){#vitrinaModal .v75-theme-card{transition:none}}
 
 </style>
@@ -4013,10 +4035,11 @@ button:disabled{cursor:not-allowed;filter:saturate(.55);opacity:.62}
     <div class="splash-glow"></div>
     <div class="splash-content">
         <div class="splash-icon">🏆</div>
-        <div style="margin-bottom:12px;padding:9px 16px;border:1px solid rgba(244,63,94,0.4);border-radius:12px;background:rgba(244,63,94,0.08);max-width:560px;width:calc(100% - 28px);box-sizing:border-box;text-align:left;">
-            <div style="font-family:'Rajdhani',sans-serif;font-size:18px;font-weight:700;color:#f43f5e;letter-spacing:2px;text-align:center;margin-bottom:7px;">🆕 NOVEDADES DE LA VERSIÓN #78</div>
-            <div style="font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:600;color:#e2e8f0;line-height:1.38;">
-                • <b>DESACTUALICACION:</b> con el poco apoyo hacia el juego voy a dejar de actulizar el juego,se podra seguir juagndo de normal.<br>
+        <div id="splashNews" class="splash-news" style="margin-bottom:12px;padding:9px 16px;border:1px solid rgba(244,63,94,0.4);border-radius:12px;background:rgba(244,63,94,0.08);max-width:560px;width:calc(100% - 28px);box-sizing:border-box;text-align:left;">
+            <div id="splashNewsTitle" style="font-family:'Rajdhani',sans-serif;font-size:18px;font-weight:700;color:#f43f5e;letter-spacing:2px;text-align:center;margin-bottom:7px;">🆕 NOVEDADES DE LA VERSIÓN #78</div>
+            <div class="splash-news-body" style="font-family:'Rajdhani',sans-serif;font-size:13px;font-weight:600;color:#e2e8f0;line-height:1.3;">
+                <div>• Vitrina: 170 objetos + filtro cofre/ruleta</div>
+                <div>• Reto mutante tras completar el 100%</div>
             </div>
         </div>
         <div class="splash-title">THE BEST<br><span>COLLECTOR</span></div>
@@ -4031,9 +4054,9 @@ button:disabled{cursor:not-allowed;filter:saturate(.55);opacity:.62}
         </div>
         <button class="splash-play-btn" id="playBtn">▶ &nbsp;JUGAR</button>
         <div class="splash-by">Empieza con <span>2.000 monedas</span></div>
-        <div style="margin-top:12px;font-family:'Rajdhani',sans-serif;font-size:15px;font-weight:700;color:#f43f5e;letter-spacing:1.5px;">📅 ACTUALIZACIÓN: 16/11/2026</div>
-        <div style="margin-top:4px;font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:700;color:#f43f5e;letter-spacing:1.5px;">🔧 NUEVA ACTUALIZACIÓN: 2/12/2026(ULTIMA)</div>
-        <div style="margin-top:8px;font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:700;color:#f43f5e;letter-spacing:2px;">Versión Del Juego Actual #78 v2</div>
+        <div class="splash-update-line" style="margin-top:12px;font-family:'Rajdhani',sans-serif;font-size:15px;font-weight:700;color:#f43f5e;letter-spacing:1.5px;">📅 ACTUALIZACIÓN: 3/12/2026</div>
+        <div class="splash-update-line" style="margin-top:4px;font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:700;color:#f43f5e;letter-spacing:1.5px;">🔧 PRÓXIMA ACTUALIZACIÓN: 8/12/2026</div>
+        <div class="splash-version-line" style="margin-top:8px;font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:700;color:#f43f5e;letter-spacing:2px;">Versión Del Juego Actual #78 v2</div>
     </div>
 </div>
 
@@ -4115,7 +4138,7 @@ button:disabled{cursor:not-allowed;filter:saturate(.55);opacity:.62}
 
     <!-- TABS -->
     <div class="tabs-scroll" id="tabsContainer"></div>
-    <div style="display:flex;justify-content:center;margin:12px 0 20px"><button id="vitrinaOpenBtn" type="button" style="padding:12px 24px;border:1px solid #fbbf24;border-radius:12px;background:linear-gradient(135deg,#312e81,#581c87);color:#fff;font-weight:800;cursor:pointer;font-size:15px">🏆 VITRINA · <span id="vitrinaProgressTop">0/160</span></button></div>
+    <div style="display:flex;justify-content:center;margin:12px 0 20px"><button id="vitrinaOpenBtn" type="button" style="padding:12px 24px;border:1px solid #fbbf24;border-radius:12px;background:linear-gradient(135deg,#312e81,#581c87);color:#fff;font-weight:800;cursor:pointer;font-size:15px">🏆 VITRINA · <span id="vitrinaProgressTop">0/170</span></button></div>
     <div id="vitrinaModal" style="display:none;position:fixed;inset:0;z-index:10050;background:rgba(2,6,23,.92);overflow:auto;padding:20px;backdrop-filter:blur(8px)">
       <div style="max-width:1100px;margin:20px auto;background:#0f172a;border:1px solid #334155;border-radius:18px;padding:20px;color:#e2e8f0">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 style="margin:0;color:#fbbf24">🏆 Vitrina</h2><p id="vitrinaSummary" style="margin:6px 0;color:#94a3b8">Colecciona todos los objetos del juego.</p></div><button id="vitrinaCloseBtn" type="button" style="padding:8px 14px;border-radius:8px;border:1px solid #475569;background:#1e293b;color:white;cursor:pointer">Cerrar ✕</button></div>
@@ -4124,10 +4147,11 @@ button:disabled{cursor:not-allowed;filter:saturate(.55);opacity:.62}
         <div id="v75ThemePanel" hidden style="margin:10px 0 14px"></div>
         <div class="v74-showcase-tools">
           <label class="v74-search-wrap"><span>⌕</span><input id="v74VitrinaSearch" type="search" autocomplete="off" placeholder="Buscar objetos..." aria-label="Buscar objetos"></label>
+          <select id="v74VitrinaOrigin" aria-label="Filtrar por origen"><option value="all">Todos los orígenes</option></select>
           <select id="v74VitrinaRarity" aria-label="Filtrar por rareza"><option value="all">Todas las rarezas</option><option value="comun">Común</option><option value="especial">Especial</option><option value="epico">Épico</option><option value="legendario">Legendario</option><option value="mitico">Mítico</option></select>
           <select id="v74VitrinaStatus" aria-label="Filtrar por estado"><option value="all">Todos los objetos</option><option value="found">Descubiertos</option><option value="missing">Sin descubrir</option></select>
         </div>
-        <div class="v74-showcase-progress"><div class="v74-showcase-progress-top"><strong id="v74VitrinaProgressLabel">Colección normal</strong><b id="v74VitrinaProgressText">0 / 160 · 0%</b></div><div class="v74-showcase-track"><span id="v74VitrinaProgressFill"></span></div></div>
+        <div class="v74-showcase-progress"><div class="v74-showcase-progress-top"><strong id="v74VitrinaProgressLabel">Colección normal</strong><b id="v74VitrinaProgressText">0 / 170 · 0%</b></div><div class="v74-showcase-track"><span id="v74VitrinaProgressFill"></span></div></div>
         <div id="vitrinaGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px"></div>
         <p id="v74VitrinaEmpty" class="v74-empty-state" hidden>No hay objetos que coincidan con esos filtros.</p>
       </div>
@@ -6485,7 +6509,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         try {
             const raw = JSON.parse(localStorage.getItem(VITRINA_STORAGE_KEY) || '{}');
             VITRINA_MUTATIONS.forEach(m => { vitrinaData[m] = Array.isArray(raw[m]) ? [...new Set(raw[m].filter(x => typeof x === 'string'))] : []; });
-            vitrinaData.claimed = Array.isArray(raw.claimed) ? [...new Set(raw.claimed.filter(x => [25,50,100,160].includes(x)))] : [];
+            vitrinaData.claimed = Array.isArray(raw.claimed) ? [...new Set(raw.claimed.filter(x => [25,50,100,160,170].includes(x)))] : [];
             vitrinaData.discoveryMeta = raw.discoveryMeta && typeof raw.discoveryMeta === 'object' && !Array.isArray(raw.discoveryMeta) ? raw.discoveryMeta : {};
         } catch(e) { vitrinaData = {normal:[],roto:[],radiactivo:[],cosmico:[],universal:[],claimed:[],discoveryMeta:{}}; }
     }
@@ -6519,6 +6543,10 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     }
     function syncVitrinaFromInventory() { inventory.forEach(item=>registerVitrinaItem(item,{legacy:true,silent:true})); }
     function vitrinaNormalCount() { return vitrinaData.normal.length; }
+    function vitrinaMutationCount(catalog = vitrinaCatalog()) {
+        const mutatedIds = new Set(VITRINA_MUTATIONS.filter(mutation => mutation !== 'normal').flatMap(mutation => vitrinaData[mutation] || []));
+        return catalog.filter(item => mutatedIds.has(item.id)).length;
+    }
     function restoreVitrinaBuffs() { const b=state.vitrinaBuffEnds||{}; const now=Date.now(); if(Number(b.luck)>now){luckyActive=true;luckySecondsLeft=Math.max(luckySecondsLeft||0,Math.ceil((b.luck-now)/1000));} if(Number(b.money)>now){bonusActive=true;bonusSecondsLeft=Math.max(bonusSecondsLeft||0,Math.ceil((b.money-now)/1000));} }
     function claimVitrinaRewards() {
         const count = vitrinaNormalCount();
@@ -6526,7 +6554,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             {n:25, luck:300, money:0, label:'×2 suerte · 5 minutos'},
             {n:50, luck:0, money:600, label:'×2 dinero · 10 minutos'},
             {n:100, luck:1200, money:1200, label:'×2 suerte y ×2 dinero · 20 minutos'},
-            {n:160, luck:3600, money:1800, label:'×2 suerte · 60 minutos y ×2 dinero · 30 minutos'}
+            {n:170, luck:3600, money:1800, label:'×2 suerte · 60 minutos y ×2 dinero · 30 minutos'}
         ];
         rewards.forEach(r => {
             if (count >= r.n && !vitrinaData.claimed.includes(r.n)) {
@@ -6538,7 +6566,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
                 state.vitrinaBuffEnds = state.vitrinaBuffEnds || {};
                 if (r.luck) state.vitrinaBuffEnds.luck = Math.max(Number(state.vitrinaBuffEnds.luck)||0, endLuck);
                 if (r.money) state.vitrinaBuffEnds.money = Math.max(Number(state.vitrinaBuffEnds.money)||0, endMoney);
-                if (typeof showToast === 'function') { const msg = tbcLanguage==='en' ? ({25:'×2 luck · 5 minutes',50:'×2 money · 10 minutes',100:'×2 luck and ×2 money · 20 minutes',160:'×2 luck · 60 minutes and ×2 money · 30 minutes'}[r.n]) : tbcLanguage==='fr' ? ({25:'×2 chance · 5 minutes',50:'×2 argent · 10 minutes',100:'×2 chance et ×2 argent · 20 minutes',160:'×2 chance · 60 minutes et ×2 argent · 30 minutes'}[r.n]) : r.label; showToast((tbcLanguage==='en'?'🏆 Showcase: reward unlocked — ':tbcLanguage==='fr'?'🏆 Vitrine : récompense débloquée — ':'🏆 Vitrina: recompensa desbloqueada — ') + msg); }
+                if (typeof showToast === 'function') { const msg = tbcLanguage==='en' ? ({25:'×2 luck · 5 minutes',50:'×2 money · 10 minutes',100:'×2 luck and ×2 money · 20 minutes',170:'×2 luck · 60 minutes and ×2 money · 30 minutes'}[r.n]) : tbcLanguage==='fr' ? ({25:'×2 chance · 5 minutes',50:'×2 argent · 10 minutes',100:'×2 chance et ×2 argent · 20 minutes',170:'×2 chance · 60 minutes et ×2 argent · 30 minutes'}[r.n]) : r.label; showToast((tbcLanguage==='en'?'🏆 Showcase: reward unlocked — ':tbcLanguage==='fr'?'🏆 Vitrine : récompense débloquée — ':'🏆 Vitrina: recompensa desbloqueada — ') + msg); }
             }
         });
         saveVitrinaData(); saveGame();
@@ -6546,6 +6574,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     let v74VitrinaSearch = '';
     let v74VitrinaRarity = 'all';
     let v74VitrinaStatus = 'all';
+    let v74VitrinaOrigin = 'all';
     let vitrinaThemeSelection = null;
     const VITRINA_THEMES = [
         {id:'science',icon:'⚗️',color:'#14b8a6',boxes:['tabla_periodica','tech'],es:'Ciencia y tecnología',en:'Science & technology',fr:'Science et technologie',descEs:'Elementos, inventos y avances tecnológicos.',descEn:'Elements, inventions and technological advances.',descFr:'Éléments, inventions et progrès technologiques.'},
@@ -7187,16 +7216,47 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             'Anuncios España':tr('Anuncios España','Spain Ads','Publicités Espagne'),
             'CeraVe Trascendencia':tr('CeraVe Trascendencia','CeraVe Transcendence','Transcendance CeraVe')
         };
+        const originFilter=document.getElementById('v74VitrinaOrigin');
+        const originValues=[...new Set(catalog.map(item=>item.source).filter(Boolean))].sort((a,b)=>(sourceLabels[a]||tbcTranslateText(a)||a).localeCompare(sourceLabels[b]||tbcTranslateText(b)||b));
+        if(!originValues.includes(v74VitrinaOrigin))v74VitrinaOrigin='all';
+        if(originFilter){
+            originFilter.innerHTML='';
+            const allOrigins=document.createElement('option');allOrigins.value='all';allOrigins.textContent=tr('Todos los orígenes','All sources','Toutes les origines');originFilter.appendChild(allOrigins);
+            originValues.forEach(source=>{const option=document.createElement('option');option.value=source;option.textContent=sourceLabels[source]||tbcTranslateText(source)||source;originFilter.appendChild(option);});
+            originFilter.value=v74VitrinaOrigin;
+        }
         const mutationNames={normal:tr('Objetos normales','Normal items','Objets normaux'),roto:tr('Roto','Broken','Cassé'),radiactivo:tr('Radiactivo','Radioactive','Radioactif'),cosmico:tr('Cósmico','Cosmic','Cosmique'),universal:tr('Universal','Universal','Universel')};
         const labels={normal:'⬜ '+mutationNames.normal,roto:'💔 '+mutationNames.roto,radiactivo:'☢️ '+mutationNames.radiactivo,cosmico:'🌌 '+mutationNames.cosmico,universal:'✨ '+mutationNames.universal};
+        const normalIds=new Set(vitrinaData.normal||[]);
+        const normalFoundCount=catalog.filter(item=>normalIds.has(item.id)).length;
+        const mutationChallengeUnlocked=catalog.length>0&&normalFoundCount>=catalog.length;
         tabs.innerHTML='';
         VITRINA_MUTATIONS.forEach(m=>{const b=document.createElement('button');b.type='button';b.textContent=labels[m];b.className='vitrina-tab'+(vitrinaSection===m?' is-active':'');b.setAttribute('aria-pressed',String(vitrinaSection===m));b.onclick=()=>{vitrinaSection=m;vitrinaThemeSelection=null;renderVitrina();};tabs.appendChild(b);});
         const themeButton=document.createElement('button');themeButton.type='button';themeButton.textContent='🗂️ '+tr('Colecciones temáticas','Themed collections','Collections thématiques');themeButton.className='vitrina-tab'+(vitrinaSection==='tematicas'?' is-active':'');themeButton.setAttribute('aria-pressed',String(vitrinaSection==='tematicas'));themeButton.onclick=()=>{vitrinaSection='tematicas';vitrinaThemeSelection=null;renderVitrina();};tabs.appendChild(themeButton);
+        const challengeButton=document.createElement('button');challengeButton.type='button';challengeButton.textContent=(mutationChallengeUnlocked?'🧬 ':'🔒 ')+tr('Reto mutante','Mutation challenge','Défi des mutations');challengeButton.className='vitrina-tab'+(vitrinaSection==='reto_mutante'?' is-active':'');challengeButton.setAttribute('aria-pressed',String(vitrinaSection==='reto_mutante'));challengeButton.onclick=()=>{vitrinaSection='reto_mutante';vitrinaThemeSelection=null;renderVitrina();};tabs.appendChild(challengeButton);
         const themePanel=document.getElementById('v75ThemePanel');
         const tools=document.querySelector('#vitrinaModal .v74-showcase-tools');
         const progress=document.querySelector('#vitrinaModal .v74-showcase-progress');
         const rewardStatus=document.getElementById('vitrinaRewardStatus');
-        const normalIds=new Set(vitrinaData.normal||[]);
+        if(vitrinaSection==='reto_mutante'){
+            if(themePanel)themePanel.hidden=false;
+            if(tools)tools.style.display='none';
+            if(progress)progress.style.display='none';
+            if(rewardStatus)rewardStatus.style.display='none';
+            grid.innerHTML='';
+            const empty=document.getElementById('v74VitrinaEmpty');if(empty)empty.hidden=true;
+            const mutationCount=vitrinaMutationCount(catalog),mutationPct=Math.min(100,Math.round(mutationCount/Math.max(1,catalog.length)*100));
+            if(!mutationChallengeUnlocked){
+                if(themePanel)themePanel.innerHTML=`<section class="v76-mutation-challenge"><h3>🔒 ${tr('Reto de la segunda vuelta','Second-round challenge','Défi du second tour')}</h3><p>${tr('Completa primero la colección normal para desbloquear este reto.','Complete the normal collection first to unlock this challenge.','Terminez d’abord la collection normale pour débloquer ce défi.')} <b>${normalFoundCount} / ${catalog.length}</b></p><div class="v76-mutation-track"><span style="width:${Math.min(100,Math.round(normalFoundCount/Math.max(1,catalog.length)*100))}%"></span></div></section>`;
+                const summary=document.getElementById('vitrinaSummary');if(summary)summary.textContent=`${tr('El reto mutante se desbloquea al completar la colección normal.','The mutation challenge unlocks after completing the normal collection.','Le défi des mutations se débloque après avoir complété la collection normale.')} ${normalFoundCount} / ${catalog.length}.`;
+                return;
+            }
+            const milestones=[...new Set([25,50,100,catalog.length])].filter(target=>target<=catalog.length);
+            const milestoneCards=milestones.map(target=>{const reached=mutationCount>=target,label=target===catalog.length?tr('Insignia final','Final badge','Insigne finale'):tr('Hito de colección','Collection milestone','Étape de collection');return `<div class="v76-mutation-milestone${reached?' is-unlocked':''}"><b>${reached?'✓':'🔒'} ${target} / ${catalog.length}</b><br>${label}${target===catalog.length?` · ${tr('Maestro de Mutaciones','Mutation Master','Maître des mutations')}`:''}</div>`;}).join('');
+            if(themePanel)themePanel.innerHTML=`<section class="v76-mutation-challenge"><h3>🧬 ${tr('Reto de la segunda vuelta','Second-round challenge','Défi du second tour')}</h3><p>${tr('Descubre cada objeto del catálogo con al menos una mutación. Cada objeto cuenta una sola vez, aunque lo consigas con varias mutaciones.','Discover every catalog item with at least one mutation. Each item counts once, even if you find it with multiple mutations.','Découvrez chaque objet du catalogue avec au moins une mutation. Chaque objet ne compte qu’une fois, même si vous l’obtenez avec plusieurs mutations.')}</p><b>${mutationCount} / ${catalog.length} · ${mutationPct}%</b><div class="v76-mutation-track"><span style="width:${mutationPct}%"></span></div><div class="v76-mutation-milestones">${milestoneCards}</div>${mutationCount>=catalog.length?`<div class="v76-mutation-master">🏆 ${tr('INSIGNIA DESBLOQUEADA: MAESTRO DE MUTACIONES','BADGE UNLOCKED: MUTATION MASTER','INSIGNE DÉBLOQUÉE : MAÎTRE DES MUTATIONS')}</div>`:''}</section>`;
+            const summary=document.getElementById('vitrinaSummary');if(summary)summary.textContent=`${tr('Segunda vuelta · objetos con mutación:','Second round · items with a mutation:','Second tour · objets avec mutation :')} ${mutationCount} / ${catalog.length} · ${mutationPct}%`;
+            return;
+        }
         if(vitrinaSection==='tematicas'){
             if(themePanel)themePanel.hidden=false;
             if(tools)tools.style.display=vitrinaThemeSelection?'grid':'none';
@@ -7213,7 +7273,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
                     const desc=document.createElement('span');desc.className='v75-theme-desc';desc.textContent=v75ThemeText(theme,'desc');
                     const meta=document.createElement('span');meta.className='v75-theme-meta';meta.innerHTML=`<span>${found} / ${items.length} ${tr('objetos','items','objets')}</span><span>${pct}%</span>`;
                     const bar=document.createElement('span');bar.className='v75-theme-progress';const fill=document.createElement('span');fill.style.width=pct+'%';bar.appendChild(fill);
-                    card.append(icon,title,desc,meta,bar);card.addEventListener('click',()=>{vitrinaThemeSelection=theme.id;v74VitrinaSearch='';v74VitrinaRarity='all';v74VitrinaStatus='all';renderVitrina();});grid.appendChild(card);
+                    card.append(icon,title,desc,meta,bar);card.addEventListener('click',()=>{vitrinaThemeSelection=theme.id;v74VitrinaSearch='';v74VitrinaRarity='all';v74VitrinaStatus='all';v74VitrinaOrigin='all';renderVitrina();});grid.appendChild(card);
                 });
                 const empty=document.getElementById('v74VitrinaEmpty');if(empty)empty.hidden=true;
                 const summary=document.getElementById('vitrinaSummary');if(summary)summary.textContent=tr('Descubre objetos relacionados y completa cada colección temática.','Discover related items and complete each themed collection.','Découvrez des objets liés et complétez chaque collection thématique.');
@@ -7224,9 +7284,9 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
             const found=items.filter(x=>normalIds.has(x.id)).length,pct=items.length?Math.round(found/items.length*100):0;
             if(themePanel)themePanel.innerHTML=`<button type="button" class="v75-theme-back" id="v75ThemeBack">← ${tr('Todas las colecciones','All collections','Toutes les collections')}</button><div class="v75-theme-heading"><span class="v75-theme-heading-icon">${theme.icon}</span><div><b>${v75ThemeText(theme,'')}</b><small>${v75ThemeText(theme,'desc')} · ${found}/${items.length} ${tr('objetos descubiertos','items discovered','objets découverts')}</small></div></div>`;
             document.getElementById('v75ThemeBack')?.addEventListener('click',()=>{vitrinaThemeSelection=null;renderVitrina();});
-            const filtered=items.filter(item=>{const got=normalIds.has(item.id),q=v74VitrinaSearch.toLocaleLowerCase();const name=tbcTranslateText(item.name).toLocaleLowerCase();return(!q||name.includes(q))&&(v74VitrinaRarity==='all'||item.rarity===v74VitrinaRarity)&&(v74VitrinaStatus==='all'||(v74VitrinaStatus==='found'?got:!got));});
-            const searchEl=document.getElementById('v74VitrinaSearch'),rarityEl=document.getElementById('v74VitrinaRarity'),statusEl=document.getElementById('v74VitrinaStatus');
-            if(searchEl&&searchEl.value!==v74VitrinaSearch)searchEl.value=v74VitrinaSearch;if(rarityEl)rarityEl.value=v74VitrinaRarity;if(statusEl)statusEl.value=v74VitrinaStatus;
+            const filtered=items.filter(item=>{const got=normalIds.has(item.id),q=v74VitrinaSearch.toLocaleLowerCase(),name=tbcTranslateText(item.name).toLocaleLowerCase(),source=(sourceLabels[item.source]||tbcTranslateText(item.source)||'').toLocaleLowerCase();return(!q||name.includes(q)||source.includes(q))&&(v74VitrinaOrigin==='all'||item.source===v74VitrinaOrigin)&&(v74VitrinaRarity==='all'||item.rarity===v74VitrinaRarity)&&(v74VitrinaStatus==='all'||(v74VitrinaStatus==='found'?got:!got));});
+            const searchEl=document.getElementById('v74VitrinaSearch'),originEl=document.getElementById('v74VitrinaOrigin'),rarityEl=document.getElementById('v74VitrinaRarity'),statusEl=document.getElementById('v74VitrinaStatus');
+            if(searchEl&&searchEl.value!==v74VitrinaSearch)searchEl.value=v74VitrinaSearch;if(originEl)originEl.value=v74VitrinaOrigin;if(rarityEl)rarityEl.value=v74VitrinaRarity;if(statusEl)statusEl.value=v74VitrinaStatus;
             grid.innerHTML='';
             filtered.forEach(item=>{const got=normalIds.has(item.id);grid.appendChild(vitrinaCardFor(item,got,'normal',tr));});
             const empty=document.getElementById('v74VitrinaEmpty');if(empty)empty.hidden=filtered.length>0;
@@ -7236,22 +7296,23 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
         }
         if(themePanel)themePanel.hidden=true;if(tools)tools.style.display='grid';if(progress)progress.style.display='';if(rewardStatus)rewardStatus.style.display='';
         const ids=new Set(vitrinaData[vitrinaSection]||[]),count=catalog.filter(x=>ids.has(x.id)).length;
-        const searchEl=document.getElementById('v74VitrinaSearch'),rarityEl=document.getElementById('v74VitrinaRarity'),statusEl=document.getElementById('v74VitrinaStatus');
-        if(searchEl&&searchEl.value!==v74VitrinaSearch)searchEl.value=v74VitrinaSearch;if(rarityEl)rarityEl.value=v74VitrinaRarity;if(statusEl)statusEl.value=v74VitrinaStatus;
-        const filtered=catalog.filter(item=>{const got=ids.has(item.id),q=v74VitrinaSearch.toLocaleLowerCase(),name=tbcTranslateText(item.name).toLocaleLowerCase(),source=(sourceLabels[item.source]||tbcTranslateText(item.source)||'').toLocaleLowerCase();return(!q||name.includes(q)||source.includes(q))&&(v74VitrinaRarity==='all'||item.rarity===v74VitrinaRarity)&&(v74VitrinaStatus==='all'||(v74VitrinaStatus==='found'?got:!got));});
+        const searchEl=document.getElementById('v74VitrinaSearch'),originEl=document.getElementById('v74VitrinaOrigin'),rarityEl=document.getElementById('v74VitrinaRarity'),statusEl=document.getElementById('v74VitrinaStatus');
+        if(searchEl&&searchEl.value!==v74VitrinaSearch)searchEl.value=v74VitrinaSearch;if(originEl)originEl.value=v74VitrinaOrigin;if(rarityEl)rarityEl.value=v74VitrinaRarity;if(statusEl)statusEl.value=v74VitrinaStatus;
+        const filtered=catalog.filter(item=>{const got=ids.has(item.id),q=v74VitrinaSearch.toLocaleLowerCase(),name=tbcTranslateText(item.name).toLocaleLowerCase(),source=(sourceLabels[item.source]||tbcTranslateText(item.source)||'').toLocaleLowerCase();return(!q||name.includes(q)||source.includes(q))&&(v74VitrinaOrigin==='all'||item.source===v74VitrinaOrigin)&&(v74VitrinaRarity==='all'||item.rarity===v74VitrinaRarity)&&(v74VitrinaStatus==='all'||(v74VitrinaStatus==='found'?got:!got));});
         grid.innerHTML='';
         filtered.forEach(item=>{const got=ids.has(item.id);grid.appendChild(vitrinaCardFor(item,got,vitrinaSection,tr));});
         const empty=document.getElementById('v74VitrinaEmpty');if(empty)empty.hidden=filtered.length>0;
-        const normalCount=vitrinaNormalCount(),pct=Math.min(100,Math.round(normalCount/160*100));const summary=document.getElementById('vitrinaSummary');if(summary)summary.textContent=`${count} / ${catalog.length} ${tr('descubiertos en esta sección. Colección normal:','discovered in this section. Normal collection:','découverts dans cette section. Collection normale :')} ${normalCount} / 160.`;const top=document.getElementById('vitrinaProgressTop');if(top)top.textContent=normalCount+'/160';const pText=document.getElementById('v74VitrinaProgressText');if(pText)pText.textContent=`${normalCount} / 160 · ${pct}%`;const pFill=document.getElementById('v74VitrinaProgressFill');if(pFill)pFill.style.width=pct+'%';const pLabel=document.getElementById('v74VitrinaProgressLabel');if(pLabel)pLabel.textContent=tr('Colección normal','Normal collection','Collection normale');
-        const rewards=[{n:25,es:'×2 suerte · 5 min',en:'×2 luck · 5 min',fr:'×2 chance · 5 min'},{n:50,es:'×2 dinero · 10 min',en:'×2 money · 10 min',fr:'×2 argent · 10 min'},{n:100,es:'×2 suerte y ×2 dinero · 20 min',en:'×2 luck and ×2 money · 20 min',fr:'×2 chance et ×2 argent · 20 min'},{n:160,es:'×2 suerte · 60 min + ×2 dinero · 30 min',en:'×2 luck · 60 min + ×2 money · 30 min',fr:'×2 chance · 60 min + ×2 argent · 30 min'}];
+        const normalCount=vitrinaNormalCount(),pct=Math.min(100,Math.round(normalCount/170*100));const summary=document.getElementById('vitrinaSummary');if(summary)summary.textContent=`${count} / ${catalog.length} ${tr('descubiertos en esta sección. Colección normal:','discovered in this section. Normal collection:','découverts dans cette section. Collection normale :')} ${normalCount} / 170.`;const top=document.getElementById('vitrinaProgressTop');if(top)top.textContent=normalCount+'/170';const pText=document.getElementById('v74VitrinaProgressText');if(pText)pText.textContent=`${normalCount} / 170 · ${pct}%`;const pFill=document.getElementById('v74VitrinaProgressFill');if(pFill)pFill.style.width=pct+'%';const pLabel=document.getElementById('v74VitrinaProgressLabel');if(pLabel)pLabel.textContent=tr('Colección normal','Normal collection','Collection normale');
+        const rewards=[{n:25,es:'×2 suerte · 5 min',en:'×2 luck · 5 min',fr:'×2 chance · 5 min'},{n:50,es:'×2 dinero · 10 min',en:'×2 money · 10 min',fr:'×2 argent · 10 min'},{n:100,es:'×2 suerte y ×2 dinero · 20 min',en:'×2 luck and ×2 money · 20 min',fr:'×2 chance et ×2 argent · 20 min'},{n:170,es:'×2 suerte · 60 min + ×2 dinero · 30 min',en:'×2 luck · 60 min + ×2 money · 30 min',fr:'×2 chance · 60 min + ×2 argent · 30 min'}];
         const rewardText=rewards.map(r=>{const unlocked=normalCount>=r.n,claimed=vitrinaData.claimed.includes(r.n),status=claimed?tr('Reclamada','Claimed','Réclamée'):unlocked?tr('Disponible','Available','Disponible'):tr('Bloqueada','Locked','Verrouillée'),reward=tbcLanguage==='en'?r.en:tbcLanguage==='fr'?r.fr:r.es;return `<div class="vitrina-reward-row"><span>${unlocked?'✅':'🔒'} <b>${r.n} ${tr('objetos base','base items','objets de base')}:</b> ${reward}</span><strong>${status}</strong></div>`;}).join('');
         document.getElementById('vitrinaRewardStatus').innerHTML=`<b>${tr('Progreso de recompensas (solo objetos base, sin mutaciones)','Reward progress (base items only, no mutations)','Progression des récompenses (objets de base uniquement, sans mutations)')}</b>${rewardText}`;
     }
-    function updateVitrinaUI() { const top=document.getElementById('vitrinaProgressTop'); if(top) top.textContent=vitrinaNormalCount()+'/160'; claimVitrinaRewards(); if(document.getElementById('vitrinaModal')?.style.display==='block') renderVitrina(); }
+    function updateVitrinaUI() { const top=document.getElementById('vitrinaProgressTop'); if(top) top.textContent=vitrinaNormalCount()+'/170'; claimVitrinaRewards(); if(document.getElementById('vitrinaModal')?.style.display==='block') renderVitrina(); }
     loadVitrinaData();
-    document.getElementById('vitrinaOpenBtn').addEventListener('click',()=>{vitrinaSection='normal';vitrinaThemeSelection=null;restoreVitrinaBuffs();syncVitrinaFromInventory();renderVitrina();document.getElementById('vitrinaModal').style.display='block';completeGameTutorialAction(2);});
+    document.getElementById('vitrinaOpenBtn').addEventListener('click',()=>{vitrinaSection='normal';vitrinaThemeSelection=null;v74VitrinaOrigin='all';restoreVitrinaBuffs();syncVitrinaFromInventory();renderVitrina();document.getElementById('vitrinaModal').style.display='block';completeGameTutorialAction(2);});
     document.getElementById('vitrinaCloseBtn').addEventListener('click',()=>document.getElementById('vitrinaModal').style.display='none');
     document.getElementById('v74VitrinaSearch')?.addEventListener('input',e=>{v74VitrinaSearch=e.target.value||'';renderVitrina();});
+    document.getElementById('v74VitrinaOrigin')?.addEventListener('change',e=>{v74VitrinaOrigin=e.target.value||'all';renderVitrina();});
     document.getElementById('v74VitrinaRarity')?.addEventListener('change',e=>{v74VitrinaRarity=e.target.value||'all';renderVitrina();});
     document.getElementById('v74VitrinaStatus')?.addEventListener('change',e=>{v74VitrinaStatus=e.target.value||'all';renderVitrina();});
     document.getElementById('vitrinaModal').addEventListener('click',e=>{if(e.target.id==='vitrinaModal')e.currentTarget.style.display='none';});
@@ -9581,6 +9642,11 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     };
     Object.assign(TBC_TRANSLATIONS.en, {
       '🔧 NUEVA ACTUALIZACIÓN: 16/11/2026':'🔧 NEW UPDATE: 16/11/2026',
+      'NOVEDADES DE LA VERSIÓN #78':'VERSION #78 NEWS',
+      '• Vitrina: 170 objetos + filtro cofre/ruleta':'• Showcase: 170 items + chest/roulette filter',
+      '• Reto mutante tras completar el 100%':'• Mutation challenge after reaching 100%',
+      '📅 ACTUALIZACIÓN: 3/12/2026':'📅 UPDATE: 3/12/2026',
+      '🔧 PRÓXIMA ACTUALIZACIÓN: 8/12/2026':'🔧 NEXT UPDATE: 8/12/2026',
       'Versión Del Juego Actual #76':'Current Game Version #76',
       'Expediciones:':'Expeditions:','envía equipos a distintas regiones y reclama hallazgos cuando regresen.':'send teams to different regions and claim discoveries when they return.',
       'Encargos especiales:':'Special contracts:','entrega objetos concretos para ganar experiencia y reputación.':'deliver specific items to earn experience and reputation.',
@@ -9590,6 +9656,11 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
     });
     Object.assign(TBC_TRANSLATIONS.fr, {
       '🔧 NUEVA ACTUALIZACIÓN: 16/11/2026':'🔧 NOUVELLE MISE À JOUR : 16/11/2026',
+      'NOVEDADES DE LA VERSIÓN #78':'ACTUALITÉS DE LA VERSION #78',
+      '• Vitrina: 170 objetos + filtro cofre/ruleta':'• Vitrine : 170 objets + filtre coffre/roulette',
+      '• Reto mutante tras completar el 100%':'• Défi mutations après 100 %',
+      '📅 ACTUALIZACIÓN: 3/12/2026':'📅 MISE À JOUR : 3/12/2026',
+      '🔧 PRÓXIMA ACTUALIZACIÓN: 8/12/2026':'🔧 PROCHAINE MISE À JOUR : 8/12/2026',
       'Versión Del Juego Actual #76':'Version actuelle du jeu #76',
       'Expediciones:':'Expéditions :','envía equipos a distintas regiones y reclama hallazgos cuando regresen.':'envoyez des équipes dans différentes régions et récupérez leurs découvertes à leur retour.',
       'Encargos especiales:':'Commandes spéciales :','entrega objetos concretos para ganar experiencia y reputación.':'livrez des objets précis pour gagner de l’expérience et de la réputation.',
@@ -10434,7 +10505,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
       '✓ Disponible dès le début':'✓ Disponible dès le début','Débutant':'Beginner','Collectionneur':'Collector',
       'Évaluateur':'Appraiser','Légende':'Legend','DÉBLOQUÉ':'UNLOCKED','💔 Cassé':'💔 Broken',
       '100 objets de base:':'100 base items:','50 objets de base:':'50 base items:',
-      '25 objets de base:':'25 base items:','160 objets de base:':'160 base items:'
+      '25 objets de base:':'25 base items:','170 objets de base:':'170 base items:'
     });
 
     Object.assign(TBC_TRANSLATIONS.fr, {
@@ -10456,7 +10527,7 @@ button:focus-visible{outline:2px solid #fbbf24;outline-offset:3px}
       'Una misión cada día':'Une mission par jour','Reclama 6 misiones diarias esta semana.':'Réclamez 6 missions quotidiennes cette semaine.',
       '💔 Broken':'💔 Cassé','💔 Cassé':'💔 Cassé',
       '100 base items:':'100 objets de base :','50 base items:':'50 objets de base :',
-      '25 base items:':'25 objets de base :','160 base items:':'160 objets de base :'
+      '25 base items:':'25 objets de base :','170 base items:':'170 objets de base :'
     });
 
     function tbcTranslateDynamicText(value, language) {
